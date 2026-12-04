@@ -1,60 +1,18 @@
 #!/usr/bin/env node
-/* cc-orchestra-site / scripts/build.mjs
-   Zero-dependency assembly script. A page table (PAGES below) lists each page: one template + two copy
-   tables (EN, KO) -> two outputs, all sharing facts.json, the shared copy (content/site.en.json,
-   site.ko.json, read as site.* by every template) and the assets:
-     project   src/project.html   content/project.en.json, project.ko.json    -> index.html, ko/index.html
-     overview  src/page.html      content/en.json, ko.json                    -> cc-orch/index.html,
-                                                                                 ko/cc-orch/index.html
-     workflow  src/workflow.html  content/workflow.en.json, workflow.ko.json  -> cc-orch/workflow/index.html,
-                                                                                 ko/cc-orch/workflow/index.html
-     guide     src/guide.html     content/guide.en.json, guide.ko.json        -> cc-orch/guide/index.html,
-                                                                                 ko/cc-orch/guide/index.html
-     doc       src/doc.html       content/doc.en.json, doc.ko.json            -> cc-doc/index.html,
-                                                                                 ko/cc-doc/index.html
-   plus four redirect pages for the old addresses (REDIRECTS below: workflow/, guide/, ko/workflow/, ko/guide/,
-   their text from moved.* of the project copy), shared assets/css/tokens.css (the kit token file, copied verbatim
-   so its ACCENT fences stay), assets/site.css, assets/site.js, the KO-only assets/ko-font.css and the vendored fonts.
-
-   Usage: node scripts/build.mjs [--out DIR] [--content-dir DIR] [--facts FILE]
-     --out          output directory (default: <repo>/dist). Built in a fresh sibling temp dir and swapped
-                    in only after a complete build, so a failed or killed build never leaves a half-written DIR.
-                    Refused (exit 1, nothing deleted): the repo or an ancestor, .git, a source dir, $HOME, /, a
-                    symlink, or an existing non-empty dir without the .cc-site-build marker every build writes.
-     --content-dir  directory holding every page's copy tables (project.en.json, project.ko.json, en.json,
-                    ko.json, workflow.en.json, workflow.ko.json, guide.en.json, guide.ko.json, doc.en.json,
-                    doc.ko.json) and the shared copy (site.en.json, site.ko.json); default: <repo>/content
-     --facts        facts file (default: <repo>/facts.json)
-   Env: SITE_URL (absolute http(s) URL ending in "/"; default https://example.invalid/cc-orchestra-site/),
-        used only for the two <link rel="alternate" hreflang> tags per content page (none on redirect pages).
-   Exit 0 on success, 1 on any build error in any page (unknown placeholder, missing content key, leftover
-   "{{", a content key present in one language only, an unknown facts path, disallowed markup in copy, a
-   shared site.* key no page of a language renders, an unknown partial).
-
-   Template language (src/project.html, src/page.html, src/workflow.html, src/guide.html, src/doc.html and
-   the partials they include):
-     {{t:REF}}    copy as inline HTML (only <em> <strong> <code> <br> allowed; {{f:..}} inside resolved)
-     {{a:REF}}    copy as attribute-safe plain text (tags stripped)
-     {{cap:REF}}  like t:, with a leading "Figure 1." / "Table 2." label wrapped in <span class="fig-label">
-     {{u:REF}}    an absolute https:// URL from the copy
-     {{v:REF}}    a plain value (escaped)       {{f:PATH}}  a facts value (a route renders "Model @ effort")
-     {{name}}     a build variable: lang, root, otherLang, otherHref, hrefEn, hrefKo, headScript, and the
-                  same-language links from this page: siteHref (project page), orchHref (cc-orch overview),
-                  workflowHref, guideHref, docHref; homeHref is the old name of orchHref, still read by the
-                  workflow and guide <main>
-     {{> NAME}}   the partial src/partials/NAME.html, rendered in place with the caller's copy, variables,
-                  view data and used-key set (an unknown NAME fails the build)
-     {{#each REF}}..{{/each}}   loop; inside: "." item, ".x" item field, @i (0-based), @n (1-based)
-     {{#if REF}}..{{else}}..{{/if}}   "!REF" negates; "REF?" treats a missing key as false
-   REF: "a.b.0" = content path ("site.x" = shared copy), ".x" = loop item, "$x.y" = computed view data,
-   "@i"/"@n"/"@first"/"@last". View data on every page: $isKo, and $nav for the shell (isProject, isOverview,
-   isWorkflow, isGuide, isDoc, inOrch, and orchCurrent / docCurrent: the aria-current value of the edition
-   links, "page" on that edition's overview, "true" on its other pages, "" elsewhere). */
+/* Assemble the static site in an isolated Astro stage and publish a complete output tree.
+   Usage: node scripts/build.mjs [--out DIR | --compare DIR] [--content-dir DIR] [--facts FILE]
+   SITE_URL supplies the two absolute hreflang links on each content page. */
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { decodeHTMLAttribute, decodeHTMLStrict } from 'entities';
+import { init as initModuleLexer, parse as parseModules } from 'es-module-lexer';
+import { transformWithEsbuild } from 'vite';
+import { koreanSourceFiles, withLock } from '../kit/vendor.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PLACEHOLDER_URL = 'https://example.invalid/cc-orchestra-site/';
@@ -62,16 +20,16 @@ const LANGS = ['en', 'ko'];
 const GATE_IDS = ['self-check', 'codex-verify', 'codex-review', 'claude-verifier'];
 const GATE_FAMILY = { 'self-check': 'a', 'codex-verify': 'b', 'codex-review': 'b', 'claude-verifier': 'a' };
 const DEFAULT_RISK = 'normal';
-const FONT_FILES = ['SCDream4.otf', 'SCDream6.otf', 'SHA256SUMS', 'LICENSE-S-Core-Dream.txt'];
 /* Every output carries this marker; an existing --out dir is replaced only if it has it (or is empty). */
 const MARKER = '.cc-site-build';
 const MARKER_TEXT = 'cc-orchestra-site build output (scripts/build.mjs); safe to delete with the rest of this directory\n';
-const SOURCE_DIRS = ['src', 'content', 'scripts', 'fonts', 'tests', '.github', 'design'];
-/* The pages. Per page: template, copy table per language (in --content-dir) and route: the page's directory
+const PREVIOUS_OWNER = '.cc-site-previous-owner';
+const SOURCE_DIRS = ['src', 'content', 'scripts', 'fonts', 'tests', '.github', 'design', 'kit', 'node_modules'];
+/* The pages. Per page: copy table per language (in --content-dir) and route: the page's directory
    inside each language tree ("" = the root; KO pages live under ko/). Output path, asset prefix, language
    toggle, hreflang URLs, the EN-only redirect target (koTarget = the EN toggle, see head.js) and every
    same-language link are derived from the routes (pageVars below).
-   unusedOk: copy keys the page does not render on purpose; any other key no template tag reads fails the
+   unusedOk: copy keys the page does not render on purpose; any other key no component reads fails the
    build. meta.langName: the page's own language name (the toggle shows the other one); footer.fontLink:
    renders only next to the KO-only font credit (empty on EN); lifecycle.tree.0.1: the overview root row's
    empty note (the root folder is shown in the panel head).
@@ -79,47 +37,44 @@ const SOURCE_DIRS = ['src', 'content', 'scripts', 'fonts', 'tests', '.github', '
    forwardFrom: the page whose rendered ids (minus this page's own) this page forwards to that page's route
    when the address has one of them as its #hash (old overview fragments on the project page, see head.js).
    moved: this page's copy holds moved.*, the text of the redirect pages. */
+// The kit theme toggle names its state. The old action labels are unused.
+const UNUSED_META = ['meta.langName', 'meta.themeToDark', 'meta.themeToLight', 'footer.fontLink'];
 const PAGES = [
   {
     id: 'project',
-    template: 'src/project.html',
     content: { en: 'project.en.json', ko: 'project.ko.json' },
     route: '',
-    unusedOk: ['meta.langName', 'footer.fontLink'],
+    unusedOk: UNUSED_META,
     view: false,
     forwardFrom: 'overview',
     moved: true
   },
   {
     id: 'overview',
-    template: 'src/page.html',
     content: { en: 'en.json', ko: 'ko.json' },
     route: 'cc-orch/',
-    unusedOk: ['meta.langName', 'footer.fontLink', 'lifecycle.tree.0.1'],
+    unusedOk: [...UNUSED_META, 'lifecycle.tree.0.1'],
     view: true
   },
   {
     id: 'workflow',
-    template: 'src/workflow.html',
     content: { en: 'workflow.en.json', ko: 'workflow.ko.json' },
     route: 'cc-orch/workflow/',
-    unusedOk: ['meta.langName', 'footer.fontLink'],
+    unusedOk: UNUSED_META,
     view: false
   },
   {
     id: 'guide',
-    template: 'src/guide.html',
     content: { en: 'guide.en.json', ko: 'guide.ko.json' },
     route: 'cc-orch/guide/',
-    unusedOk: ['meta.langName', 'footer.fontLink'],
+    unusedOk: UNUSED_META,
     view: false
   },
   {
     id: 'doc',
-    template: 'src/doc.html',
     content: { en: 'doc.en.json', ko: 'doc.ko.json' },
     route: 'cc-doc/',
-    unusedOk: ['meta.langName', 'footer.fontLink'],
+    unusedOk: UNUSED_META,
     view: false
   }
 ];
@@ -158,7 +113,7 @@ function fail(msg) { throw new BuildError(msg); }
 /* ---------- arguments ---------- */
 function parseArgs(argv) {
   const opts = { out: path.join(REPO, 'dist'), contentDir: path.join(REPO, 'content'), facts: path.join(REPO, 'facts.json') };
-  const names = { '--out': 'out', '--content-dir': 'contentDir', '--facts': 'facts' };
+  const names = { '--out': 'out', '--compare': 'compare', '--content-dir': 'contentDir', '--facts': 'facts' };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const eq = a.indexOf('=');
@@ -168,6 +123,7 @@ function parseArgs(argv) {
     if (!val) fail(`missing value for ${flag}`);
     opts[names[flag]] = path.resolve(process.cwd(), val);
   }
+  if (opts.compare && argv.some((a) => a === '--out' || a.startsWith('--out='))) fail('--out and --compare are mutually exclusive');
   return opts;
 }
 
@@ -288,128 +244,6 @@ function makeCopy(fact) {
   return { rich, plain, caption };
 }
 
-/* ---------- template ---------- */
-/* name: the file the error messages name; partials: the chain of partials being parsed (no include cycle);
-   at: prefix of the line numbers inside a partial ("partials/x.html:"), so an error names the partial's line */
-function parseTemplate(src, name, partials = [], at = '') {
-  const re = /\{\{([^{}]+)\}\}/g;
-  const rootNode = { type: 'root', body: [] };
-  const stack = [rootNode];
-  let last = 0;
-  let m;
-  const cur = () => stack[stack.length - 1];
-  const push = (node) => { const n = cur(); (n.inAlt ? n.alt : n.body).push(node); };
-  const line = (idx) => at + src.slice(0, idx).split('\n').length;
-  while ((m = re.exec(src))) {
-    if (m.index > last) push({ type: 'text', value: src.slice(last, m.index) });
-    last = re.lastIndex;
-    const tag = m[1].trim();
-    const ln = line(m.index);
-    let mm;
-    if ((mm = /^#each\s+(\S+)$/.exec(tag))) {
-      const node = { type: 'each', ref: mm[1], body: [], line: ln };
-      push(node); stack.push(node);
-    } else if ((mm = /^#if\s+(\S+)$/.exec(tag))) {
-      const node = { type: 'if', ref: mm[1], body: [], alt: null, inAlt: false, line: ln };
-      push(node); stack.push(node);
-    } else if (tag === 'else') {
-      const n = cur();
-      if (n.type !== 'if' || n.inAlt) fail(`${name}:${ln}: {{else}} outside {{#if}}`);
-      n.alt = []; n.inAlt = true;
-    } else if (tag === '/each' || tag === '/if') {
-      const n = stack.pop();
-      if (!n || n.type !== tag.slice(1)) fail(`${name}:${ln}: unexpected {{${tag}}}`);
-    } else if ((mm = /^>\s*([a-z][a-z0-9-]*)$/.exec(tag))) {
-      const file = path.join(REPO, 'src/partials', `${mm[1]}.html`);
-      if (!fs.existsSync(file)) fail(`${name}:${ln}: unknown partial {{> ${mm[1]}}} (no src/partials/${mm[1]}.html)`);
-      if (partials.includes(mm[1])) fail(`${name}:${ln}: partial ${mm[1]} includes itself`);
-      /* without the file's final newline, so an include on its own line leaves no blank line */
-      const sub = parseTemplate(read(file).replace(/\n$/, ''), name, [...partials, mm[1]], `partials/${mm[1]}.html:`);
-      push({ type: 'include', body: sub.body, line: ln });
-    } else if ((mm = /^(t|a|cap|u|v|f):(\S+)$/.exec(tag))) {
-      push({ type: 'out', kind: mm[1], ref: mm[2], line: ln });
-    } else if (/^[A-Za-z][A-Za-z0-9]*$/.test(tag)) {
-      push({ type: 'var', name: tag, line: ln });
-    } else {
-      fail(`${name}:${ln}: unknown placeholder {{${tag}}}`);
-    }
-  }
-  if (last < src.length) push({ type: 'text', value: src.slice(last) });
-  if (stack.length !== 1) fail(`${name}: unclosed {{#${cur().type}}} from line ${cur().line}`);
-  return rootNode;
-}
-
-function makeRenderer({ name, content, view, vars, copy, fact, used }) {
-  /* mark = record the key as used by the page (outputs and conditions; a loop over an array does not
-     count as using its items, so a key no template tag reads is reported) */
-  function lookup(ref, scope, line, optional, mark = true) {
-    const where = `${name}:${line}`;
-    if (ref === '@i' || ref === '@n' || ref === '@first' || ref === '@last') {
-      if (!scope.loop) fail(`${where}: ${ref} outside {{#each}}`);
-      return { found: true, value: { '@i': scope.loop.i, '@n': scope.loop.i + 1, '@first': scope.loop.i === 0, '@last': scope.loop.last }[ref] };
-    }
-    if (ref === '.' || ref.startsWith('.')) {
-      if (!scope.loop) fail(`${where}: "${ref}" outside {{#each}}`);
-      const segs = ref === '.' ? [] : ref.slice(1).split('.');
-      const r = getPath(scope.loop.item, segs);
-      if (!r.found && !optional) fail(`${where}: missing content key ${scope.loop.path}${ref === '.' ? '' : ref}`);
-      if (r.found && scope.loop.path && mark) used.add(`${scope.loop.path}${ref === '.' ? '' : ref}`);
-      return { ...r, path: scope.loop.path ? `${scope.loop.path}${ref === '.' ? '' : ref}` : null };
-    }
-    if (ref.startsWith('$')) {
-      const r = getPath(view, ref.slice(1).split('.'));
-      if (!r.found && !optional) fail(`${where}: unknown view value ${ref}`);
-      return { ...r, path: null };
-    }
-    const r = getPath(content, ref.split('.'));
-    if (!r.found && !optional) fail(`${where}: missing content key ${ref}`);
-    if (r.found && mark) used.add(ref);
-    return { ...r, path: ref };
-  }
-  function truthy(v) { return Array.isArray(v) ? v.length > 0 : Boolean(v); }
-  function render(nodes, scope) {
-    let out = '';
-    for (const n of nodes) {
-      if (n.type === 'text') out += n.value;
-      else if (n.type === 'var') {
-        if (!Object.hasOwn(vars, n.name)) fail(`${name}:${n.line}: unknown build variable {{${n.name}}}`);
-        out += vars[n.name];
-      } else if (n.type === 'out') {
-        if (n.kind === 'f') { out += escHtml(fact(n.ref)); continue; }
-        const r = lookup(n.ref, scope, n.line, false);
-        const where = r.path ? `content ${r.path}` : `${name}:${n.line} ${n.ref}`;
-        const v = r.value;
-        if (n.kind === 'v') {
-          if (v !== null && typeof v === 'object') fail(`${name}:${n.line}: ${n.ref} is not a value`);
-          out += escHtml(v);
-        } else if (n.kind === 'u') {
-          if (typeof v !== 'string' || !/^https:\/\/[A-Za-z0-9.-]+(\/[^\s"<>]*)?$/.test(v)) fail(`${where}: not an absolute https:// URL`);
-          out += escHtml(v);
-        } else if (n.kind === 't') out += copy.rich(v, where);
-        else if (n.kind === 'a') out += copy.plain(v, where);
-        else if (n.kind === 'cap') out += copy.caption(v, where);
-      } else if (n.type === 'include') {
-        out += render(n.body, scope);
-      } else if (n.type === 'if') {
-        let ref = n.ref; let neg = false; let optional = false;
-        if (ref.startsWith('!')) { neg = true; ref = ref.slice(1); }
-        if (ref.endsWith('?')) { optional = true; ref = ref.slice(0, -1); }
-        const r = lookup(ref, scope, n.line, optional);
-        const ok = r.found && truthy(r.value);
-        out += render((neg ? !ok : ok) ? n.body : (n.alt || []), scope);
-      } else if (n.type === 'each') {
-        const r = lookup(n.ref, scope, n.line, false, false);
-        if (!Array.isArray(r.value)) fail(`${name}:${n.line}: {{#each ${n.ref}}} needs an array`);
-        r.value.forEach((item, i) => {
-          out += render(n.body, { loop: { item, i, last: i === r.value.length - 1, path: r.path ? `${r.path}.${i}` : null }, parent: scope });
-        });
-      }
-    }
-    return out;
-  }
-  return render;
-}
-
 /* ---------- view data computed from facts + copy ---------- */
 function buildView(content, facts, lang) {
   const rg = facts.riskGates;
@@ -463,9 +297,6 @@ function buildView(content, facts, lang) {
 }
 
 /* ---------- assets ---------- */
-function stripCssComments(css) {
-  return css.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.trim()).filter(Boolean).join('\n') + '\n';
-}
 /* head.js carries three marked blocks: the EN-only language redirect, the KO-only font switch and the
    project-only forwarder of old overview fragments.
    koTarget: the EN page's KO twin, written over the "ko/" string after the @ko-target marker.
@@ -473,12 +304,13 @@ function stripCssComments(css) {
    over the [] after the @old-ids marker. */
 const KO_TARGET = '/* @ko-target */"ko/"';
 const OLD_IDS = '/* @old-ids */[]';
+const FORWARD_PLACEHOLDER = '["__CC_SITE_FORWARD_IDS__"]';
 function headScript(lang, koTarget, forward) {
   let js = read(path.join(REPO, 'src/js/head.js'));
   if (js.split(KO_TARGET).length !== 2) fail(`src/js/head.js: expected exactly one ${KO_TARGET} in the EN-only block`);
   if (js.split(OLD_IDS).length !== 2) fail(`src/js/head.js: expected exactly one ${OLD_IDS} in the project-only block`);
   js = js.replace(KO_TARGET, () => JSON.stringify(koTarget));
-  js = js.replace(OLD_IDS, () => JSON.stringify(forward || []));
+  js = js.replace(OLD_IDS, () => forward === null ? '[]' : FORWARD_PLACEHOLDER);
   const blocks = LANGS.map((l) => [`${l}-only`, lang === l]).concat([['project-only', forward !== null]]);
   for (const [b, keep] of blocks) {
     const re = new RegExp(`/\\* @${b} \\*/[\\s\\S]*?/\\* @end-${b} \\*/`);
@@ -551,144 +383,404 @@ function navView(id) {
   };
 }
 
-/* every id="..." of a rendered page, in document order */
+/* Visit opening tags without interpreting comments or script/style bodies as markup. */
+const HTML_SEGMENT = /<!--[\s\S]*?-->|(<(script|style)\b(?:[^>"']|"[^"]*"|'[^']*')*>)([\s\S]*?)(<\/\2\s*>)|<[a-z][\w:-]*\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi;
 function htmlIds(html) {
-  return [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  const ids = [];
+  for (const [segment, opening] of html.matchAll(HTML_SEGMENT)) {
+    if (segment.startsWith('<!--')) continue;
+    for (const [, name, double, single, bare] of (opening ?? segment).matchAll(/\s([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) {
+      if (name.toLowerCase() === 'id') ids.push(decodeHTMLStrict(double ?? single ?? bare ?? ''));
+    }
+  }
+  return ids;
 }
 
-/* ---------- build ---------- */
-function build(opts, outDir) {
-  const SITE = siteUrl();
+/* ---------- isolated build ---------- */
+function strings(value, copy, keyPrefix = '') {
+  return Object.fromEntries(leaves(value, '', []).filter(([key, val]) =>
+    !key.startsWith('_') && typeof val === 'string').map(([key, raw]) => [keyPrefix + key, {
+    raw,
+    rich: copy.rich(raw, key),
+    plain: decodeHTMLStrict(copy.plain(raw, key)),
+    caption: copy.caption(raw, key)
+  }]));
+}
+
+function factValues(facts, fact) {
+  const values = [];
+  function visit(value, key) {
+    if (isObj(value) && typeof value.model === 'string' && typeof value.effort === 'string') {
+      values.push([key, fact(key)]);
+    }
+    if (value && typeof value === 'object') {
+      for (const [part, child] of Object.entries(value)) {
+        if (!part.includes('.')) visit(child, key ? key + '.' + part : part);
+      }
+    } else if (value !== null) {
+      values.push([key, fact(key)]);
+    }
+  }
+  visit(facts, '');
+  return Object.fromEntries(values);
+}
+
+function prepare(opts, SITE) {
   const facts = readJson(opts.facts);
   const fact = makeFacts(facts);
   const copy = makeCopy(fact);
-
-  const tokensCss = read(path.join(REPO, 'src/css/tokens.css'));
-  const css = ['base.css', 'site.css', 'workflow.css'].map((f) => `/* ${f} */\n` + read(path.join(REPO, 'src/css', f))).join('\n');
-  const siteCss = stripCssComments(css);
-  const koCss = stripCssComments(read(path.join(REPO, 'src/css/ko-font.css')));
-  const siteJs = ['kit.js', 'viz.js', 'loop.js'].map((f) => read(path.join(REPO, 'src/js', f))).join('\n');
-  if (/SCDream/.test(siteCss)) fail('site.css must not contain "SCDream" (it belongs in ko-font.css only)');
-  if (/SCDream/.test(tokensCss)) fail('tokens.css must not contain "SCDream" (it belongs in ko-font.css only)');
-  if (/SCDream/.test(siteJs)) fail('site.js must not contain "SCDream"');
-  if (!/SCDream/.test(koCss)) fail('ko-font.css does not declare the SCDream family');
-  if (/\{\{/.test(tokensCss + siteCss + siteJs + koCss)) fail('leftover "{{" in CSS or JS');
-
-  /* shared copy: one table per language, validated like page copy; every site.* key must be rendered by some
-     page of that language */
-  const siteCopy = {};
+  const readCopy = (file) => readJson(path.join(opts.contentDir, file));
+  const siteFiles = { en: 'site.en.json', ko: 'site.ko.json' };
+  const shared = {};
+  const siteUsed = { en: new Set(), ko: new Set() };
   for (const l of LANGS) {
-    siteCopy[l] = readJson(path.join(opts.contentDir, `site.${l}.json`));
-    if (!isObj(siteCopy[l].site)) fail(`content/site.${l}.json: expected a top-level "site" object`);
-    /* only site.* is rendered (and checked for use below), so nothing else may sit next to it */
-    const extra = Object.keys(siteCopy[l]).filter((k) => !['site', '_claims', '_nonclaims'].includes(k));
+    shared[l] = readCopy(siteFiles[l]);
+    if (!isObj(shared[l].site)) fail(`content/site.${l}.json: expected a top-level "site" object`);
+    const extra = Object.keys(shared[l]).filter((k) => !['site', '_claims', '_nonclaims'].includes(k));
     if (extra.length) fail(`content/site.${l}.json: top-level keys other than site, _claims, _nonclaims: ${extra.join(', ')}`);
   }
   const siteDiffs = [];
-  compareShape(siteCopy.en, siteCopy.ko, '', siteDiffs);
+  compareShape(shared.en, shared.ko, '', siteDiffs);
   if (siteDiffs.length) fail(['content/site.en.json and content/site.ko.json differ in shape:', ...siteDiffs.slice(0, 40)].join('\n  '));
-  validateCopy(siteCopy, { en: 'site.en.json', ko: 'site.ko.json' }, copy);
-  const siteUsed = { en: new Set(), ko: new Set() };
+  validateCopy(shared, siteFiles, copy);
 
   const byId = Object.fromEntries(PAGES.map((pg) => [pg.id, pg]));
-  const redirectTree = parseTemplate(REDIRECT_TEMPLATE, 'redirect page');
-  const pageOut = {};
-  const redirectOut = [];
-  /* a page that forwards to another page's ids is rendered after it */
-  for (const pg of [...PAGES.filter((p) => !p.forwardFrom), ...PAGES.filter((p) => p.forwardFrom)]) {
-    const content = {};
-    for (const l of LANGS) content[l] = readJson(path.join(opts.contentDir, pg.content[l]));
+  const pages = {};
+  const used = {};
+  for (const pg of PAGES) {
+    const content = Object.fromEntries(LANGS.map((l) => [l, readCopy(pg.content[l])]));
     const diffs = [];
     compareShape(content.en, content.ko, '', diffs);
     if (diffs.length) fail(`content/${pg.content.en} and content/${pg.content.ko} differ in shape:\n  ${diffs.slice(0, 40).join('\n  ')}`);
     for (const l of LANGS) if (Object.hasOwn(content[l], 'site')) fail(`${pg.content[l]}: the key "site" is reserved for the shared copy`);
     validateCopy(content, pg.content, copy);
-    const name = path.basename(pg.template);
-    const tree = parseTemplate(read(path.join(REPO, pg.template)), name);
-
-    pageOut[pg.id] = {};
+    pages[pg.id] = {};
+    used[pg.id] = {};
     for (const l of LANGS) {
-      const isEn = l === 'en';
-      const v = pageVars(pg, l, byId);
+      const paths = used[pg.id][l] = new Set();
+      const vars = pageVars(pg, l, byId);
       const view = pg.view ? buildView(content[l], facts, l) : { isKo: l === 'ko' };
       view.nav = navView(pg.id);
-      const renderPage = (forward) => {
-        const used = new Set();
-        const vars = { ...v.vars, hrefEn: escHtml(SITE + v.href.en), hrefKo: escHtml(SITE + v.href.ko), headScript: headScript(l, v.koTarget, forward) };
-        if (pg.view) {
-          ['arch.risks', 'arch.leadByRisk', 'arch.gateCaption', 'routing.gateText', 'gates.cols', 'providers.claude', 'providers.codex']
-            .forEach((p) => leafPaths(getPath(content[l], p.split('.')).value, p, []).forEach((k) => used.add(k)));
+      if (pg.view) {
+        for (const key of ['arch.risks', 'arch.leadByRisk', 'arch.gateCaption', 'routing.gateText', 'gates.cols', 'providers.claude', 'providers.codex']) {
+          leafPaths(getPath(content[l], key.split('.')).value, key, []).forEach((leaf) => paths.add(leaf));
         }
-        const render = makeRenderer({ name, content: { ...content[l], site: siteCopy[l].site }, view, vars, copy, fact, used });
-        return { html: render(tree.body, {}), used };
+      }
+      const pageCopy = { ...content[l], site: shared[l].site };
+      pages[pg.id][l] = {
+        out: vars.out,
+        route: '/' + pg.route,
+        urls: vars.vars,
+        alternates: { en: SITE + vars.href.en, ko: SITE + vars.href.ko },
+        headScript: headScript(l, vars.koTarget, pg.forwardFrom ? [] : null),
+        copy: pageCopy,
+        strings: strings(pageCopy, copy),
+        view,
+        // The view's textual fields come from validated copy. Generated and fact-backed fields use v().
+        viewStrings: strings(pg.view ? {
+          risks: view.risks.map(({ label, leadText, gateCaption, gateText, cells }) =>
+            ({ label, leadText, gateCaption, gateText, cells: cells.map(({ label }) => ({ label })) })),
+          gateCols: view.gateCols.map(({ label }) => ({ label }))
+        } : {}, copy, '$'),
       };
-      let { html, used } = renderPage(pg.forwardFrom ? [] : null);
-      if (pg.forwardFrom) {
-        /* old fragments: every id of the other page's rendered output (the same in both languages) that this page
-           does not use itself */
-        const own = new Set(htmlIds(html));
-        const from = pageOut[pg.forwardFrom];
-        if (!from) fail(`${pg.id}: forwardFrom ${pg.forwardFrom} is not a page rendered before it`);
-        const fromIds = htmlIds(from[l].html);
-        if (JSON.stringify([...new Set(htmlIds(from.en.html))].sort()) !== JSON.stringify([...new Set(htmlIds(from.ko.html))].sort())) {
-          fail(`${pg.forwardFrom}: the EN and KO pages carry different ids, so the forward list of ${pg.id} would differ`);
-        }
-        ({ html, used } = renderPage([...new Set(fromIds)].filter((id) => !own.has(id))));
-      }
-      if (/\{\{|\}\}/.test(html)) {
-        const i = html.search(/\{\{|\}\}/);
-        fail(`leftover "{{" in ${v.out} near ${JSON.stringify(html.slice(Math.max(0, i - 40), i + 40))}`);
-      }
-      if (isEn && /SCDream/.test(html)) fail(`the EN page ${v.out} must not contain "SCDream"`);
-      const siteCount = html.split(SITE).length - 1;
-      if (siteCount !== 2) fail(`${v.out}: expected SITE_URL exactly twice (hreflang pair), found ${siteCount}`);
-      if (pg.moved) {
-        /* the redirect pages of this language, from this page's moved.* copy */
-        for (const r of REDIRECTS.filter((x) => x.lang === l)) {
-          if (!/^(\.\.\/)+[a-z0-9-]+(\/[a-z0-9-]+)*\/$/.test(r.target)) fail(`redirect ${r.out}: target ${JSON.stringify(r.target)} is not a relative directory URL`);
-          const render = makeRenderer({ name: `redirect page ${r.out}`, content: content[l], view: {}, vars: { lang: l, target: r.target }, copy, fact, used });
-          const rhtml = render(redirectTree.body, {});
-          if (rhtml.includes(SITE)) fail(`${r.out}: a redirect page must not contain SITE_URL`);
-          redirectOut.push([r.out, rhtml]);
-        }
-      }
-      /* unused copy is an error, so a key the template never reads cannot carry an unchecked claim */
-      for (const k of used) if (k.startsWith('site.')) siteUsed[l].add(k);
-      const unused = leafPaths(content[l], '', []).filter((k) => !k.startsWith('_') && !pg.unusedOk.includes(k) && !used.has(k));
-      if (unused.length) fail(`${pg.content[l]}: copy keys the template never uses: ${unused.join(', ')}`);
-      pageOut[pg.id][l] = { out: v.out, html };
     }
   }
-  for (const l of LANGS) {
-    const unused = leafPaths(siteCopy[l].site, 'site', []).filter((k) => !siteUsed[l].has(k));
-    if (unused.length) fail(`site.${l}.json: copy keys no page renders: ${unused.join(', ')}`);
-  }
-  const outputs = [];
-  for (const pg of PAGES) for (const l of LANGS) outputs.push([pageOut[pg.id][l].out, pageOut[pg.id][l].html]);
-  if (REDIRECTS.some((r) => !redirectOut.some(([o]) => o === r.out))) fail('a redirect page was not written (no page has moved: true)');
-  outputs.push(...redirectOut);
-
-  const w = (rel, data) => {
-    const p = path.join(outDir, rel);
-    fs.mkdirSync(path.dirname(p), { recursive: true });
-    fs.writeFileSync(p, data);
-  };
-  for (const [rel, html] of outputs) w(rel, html);
-  w('assets/css/tokens.css', tokensCss);
-  w('assets/site.css', siteCss);
-  w('assets/ko-font.css', koCss);
-  w('assets/site.js', siteJs);
-  for (const f of FONT_FILES) w(`fonts/ko/${f}`, fs.readFileSync(path.join(REPO, 'fonts/ko', f)));
-  for (const f of fs.readdirSync(path.join(REPO, 'src/static'))) w(f, fs.readFileSync(path.join(REPO, 'src/static', f)));
-  w('.nojekyll', '');
-  w(MARKER, MARKER_TEXT);
-
-  const report = [
-    ...outputs, ['assets/css/tokens.css', tokensCss], ['assets/site.css', siteCss], ['assets/ko-font.css', koCss], ['assets/site.js', siteJs]
-  ].map(([n, d]) => `  ${n.padEnd(32)} ${String(Buffer.byteLength(d)).padStart(7)} B  gz ${String(gz(Buffer.from(d))).padStart(6)} B`);
-  return { report, site: SITE };
+  return { pages, used, siteUsed, shared, facts: factValues(facts, fact) };
 }
 
+function write(dir, rel, data) {
+  const file = path.join(dir, rel);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, data);
+}
+
+function runNode(args, cwd, env) {
+  const child = spawnSync(process.execPath, args, { cwd, env, stdio: ['ignore', 'inherit', 'inherit'] });
+  if (child.error) fail(`${args[0]}: ${child.error.message}`);
+  if (child.status !== 0) fail(`${path.basename(args[0])} exited ${child.status ?? child.signal}`);
+}
+
+function stageKit(stage) {
+  const kit = path.join(REPO, 'kit');
+  if (!fs.existsSync(path.join(kit, 'VENDOR.json'))) fail('paper-kit has not been vendored (kit/VENDOR.json is missing)');
+  const stagedKit = path.join(stage, 'kit');
+  withLock(kit, 'shared', () => {
+    const manifest = readJson(path.join(kit, 'VENDOR.json'));
+    for (const [file, expected] of Object.entries(manifest.files)) {
+      if (!/^(?:paper-kit|assets|dist)\/(?:[\w.-]+\/)*[\w.-]+$/.test(file) ||
+          file.split('/').some((part) => part === '.' || part === '..')) fail(`invalid vendored path ${file}`);
+      const bytes = fs.readFileSync(path.join(kit, file));
+      if (createHash('sha256').update(bytes).digest('hex') !== expected) fail(`vendored file does not match manifest: ${file}`);
+      write(stagedKit, file, bytes);
+    }
+  });
+  for (const name of koreanSourceFiles) {
+    write(stagedKit, 'assets/fonts/' + name, fs.readFileSync(path.join(REPO, 'fonts/ko', name)));
+  }
+  const root = path.join(stagedKit, 'paper-kit');
+  fs.cpSync(path.join(REPO, 'src'), path.join(root, 'src'), { recursive: true });
+  fs.copyFileSync(path.join(REPO, 'package.json'), path.join(root, 'package.json'));
+  fs.symlinkSync(path.join(REPO, 'node_modules'), path.join(root, 'node_modules'), 'dir');
+  return root;
+}
+
+function stageUI(root, state) {
+  // The shell schema requires the value even though the site renders its own linked notice.
+  const fontNotice = state.pages.project.ko.strings['footer.fontCredit']?.plain;
+  if (!fontNotice) fail('missing Korean footer.fontCredit for the shell');
+  state.used.project.ko.add('footer.fontCredit');
+  for (const lang of LANGS) {
+    const ui = { fontNotice };
+    const shared = state.pages.project[lang].strings;
+    for (const [field, key] of Object.entries({
+      site: 'brand', home: 'homeLabel', navigation: 'tocLabel',
+      skip: 'skip', theme: 'theme', fontLicences: 'fontLicences'
+    })) {
+      const leaf = 'site.' + key;
+      if (!shared[leaf]) fail(`missing content key ${leaf} (${lang})`);
+      ui[field] = shared[leaf].plain;
+      state.siteUsed[lang].add(leaf);
+    }
+    for (const pg of PAGES) {
+      const page = state.pages[pg.id][lang].strings;
+      if (page['meta.skip']?.plain !== ui.skip || page['meta.brand']?.plain !== ui.site) {
+        fail(`${pg.content[lang]}: meta.skip and meta.brand must match the shared shell`);
+      }
+      state.used[pg.id][lang].add('meta.skip');
+      state.used[pg.id][lang].add('meta.brand');
+    }
+    write(root, `content/ui.${lang}.json`, JSON.stringify(ui));
+  }
+}
+
+function renderAstro(stage, out, state, SITE) {
+  const root = stageKit(stage);
+  stageUI(root, state);
+  const access = path.join(stage, 'copy-access.jsonl');
+  const data = path.join(stage, 'copy.json');
+  write(stage, 'copy.json', JSON.stringify({ pages: state.pages, facts: state.facts }));
+  write(stage, 'copy-access.jsonl', '');
+  const publicDir = path.join(root, 'public');
+  fs.mkdirSync(publicDir);
+  const env = {
+    ...process.env, SITE_URL: SITE, ASTRO_TELEMETRY_DISABLED: '1',
+    PAPER_KIT_OUT: out, PAPER_KIT_ASSET_DIR: publicDir, CC_SITE_COPY: data, CC_SITE_ACCESS: access
+  };
+  runNode(['scripts/stage-fonts.mjs'], root, env);
+  const fonts = path.join(publicDir, 'fonts');
+  fs.mkdirSync(path.join(fonts, 'ko'));
+  for (const name of ['SCDream4.otf', 'SCDream6.otf', 'LICENSE-S-Core-Dream.png']) {
+    fs.renameSync(path.join(fonts, name), path.join(fonts, 'ko', name));
+  }
+  fs.copyFileSync(path.join(fonts, 'LICENSE-S-Core-Dream.txt'), path.join(fonts, 'ko', 'LICENSE-S-Core-Dream.txt'));
+  fs.rmSync(path.join(fonts, 'SHA256SUMS'));
+  fs.copyFileSync(path.join(REPO, 'fonts/ko/SHA256SUMS'), path.join(fonts, 'ko', 'SHA256SUMS'));
+  write(publicDir, 'assets/ko-font.css', fs.readFileSync(path.join(REPO, 'src/css/ko-font.css')));
+  write(publicDir, 'assets/site.css', read(path.join(REPO, 'src/css/site.css')));
+  const js = ['language.js', 'viz.js', 'loop.js'].map((f) => read(path.join(REPO, 'src/js', f))).join('\n');
+  write(publicDir, 'assets/site.js', js);
+  for (const name of fs.readdirSync(path.join(REPO, 'src/static'))) {
+    fs.copyFileSync(path.join(REPO, 'src/static', name), path.join(publicDir, name));
+  }
+  fs.copyFileSync(path.join(REPO, 'scripts/astro.config.mjs'), path.join(root, 'astro.config.mjs'));
+  runNode([path.join(root, 'node_modules/.bin/astro'), 'build', '--root', root], root, env);
+  for (const line of read(access).split('\n').filter(Boolean)) {
+    const [page, lang, key] = JSON.parse(line);
+    if (key.startsWith('site.')) state.siteUsed[lang].add(key);
+    else state.used[page][lang].add(key);
+  }
+}
+
+function emitRedirects(out, state, SITE) {
+  for (const r of REDIRECTS) {
+    if (!/^(\.\.\/)+[a-z0-9-]+(\/[a-z0-9-]+)*\/$/.test(r.target)) fail(`redirect ${r.out}: target ${JSON.stringify(r.target)} is not a relative directory URL`);
+    const { strings: values } = state.pages.project[r.lang];
+    const html = REDIRECT_TEMPLATE.replace(/\{\{([^}]+)\}\}/g, (_, token) => {
+      if (token === 'lang' || token === 'target') return r[token];
+      const [kind, key] = token.split(':');
+      const item = values[key];
+      if (!item) fail(`redirect page ${r.out}: missing content key ${key} (${r.lang})`);
+      state.used.project[r.lang].add(key);
+      return kind === 'a' ? escHtml(item.plain) : item.rich;
+    });
+    if (html.includes(SITE)) fail(`${r.out}: a redirect page must not contain SITE_URL`);
+    write(out, r.out, html);
+  }
+}
+
+function checkUsage(state) {
+  for (const pg of PAGES) {
+    for (const lang of LANGS) {
+      const unread = leafPaths(state.pages[pg.id][lang].copy, '', []).filter((key) =>
+        !key.startsWith('_') && !key.startsWith('site.') && !pg.unusedOk.includes(key) && !state.used[pg.id][lang].has(key));
+      if (unread.length) fail(`${pg.content[lang]}: copy keys the template never uses: ${unread.join(', ')}`);
+    }
+  }
+  for (const lang of LANGS) {
+    const unread = leafPaths(state.shared[lang].site, 'site', []).filter((key) => !state.siteUsed[lang].has(key));
+    if (unread.length) fail(`site.${lang}.json: copy keys no page renders: ${unread.join(', ')}`);
+  }
+}
+
+function outputFiles(dir) {
+  const files = [];
+  for (const entry of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) {
+    const rel = path.relative(dir, path.join(entry.parentPath, entry.name));
+    if (entry.isFile()) files.push(rel);
+    else if (!entry.isDirectory()) fail(`unsupported entry in output: ${rel}`);
+  }
+  return files.sort();
+}
+
+/* Apply the same URL walk twice, first to rewrite and then to reject any remaining root reference.
+   Raw script/style contents and quoted tag attributes are visited in their respective contexts. */
+function assetReferences(source, file, rewrite) {
+  const visit = (value) => {
+    if (!value.startsWith('/')) return value;
+    if (!rewrite || value.startsWith('//')) fail(`${file}: root-relative URL remains: ${value}`);
+    const end = value.search(/[?#]/);
+    const pathname = end < 0 ? value : value.slice(0, end);
+    const relative = path.posix.relative('/' + path.posix.dirname(file), pathname);
+    const local = /^[^/]*:/.test(relative) ? './' + relative : relative || '.';
+    return local + (pathname.endsWith('/') ? '/' : '') + (end < 0 ? '' : value.slice(end));
+  };
+  const css = (text) => text.replace(/\burl\(\s*(?:"([^"]*)"|'([^']*)'|([^"'\s)]*))\s*\)/gi,
+    (whole, double, single, plain) => {
+      const value = double ?? single ?? plain;
+      const decoded = value.replace(/\\([0-9a-f]{1,6})\s?|\\(.)/gi,
+        (_, hex, char) => hex ? String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff)) : char);
+      const rel = visit(decoded);
+      return rel === decoded ? whole : `url("${rel.replaceAll('"', '%22')}")`;
+    });
+  const js = (text) => {
+    const edits = [];
+    for (const entry of parseModules(text, file)[0]) {
+      const value = entry.specifier;
+      if (entry.type === 'dynamic' && (value === undefined || entry.glob)) {
+        const snippet = text.slice(entry.start, entry.end).replace(/^[\s(]+/, '');
+        if (/^["'`]\//.test(snippet)) fail(`${file}: root-relative dynamic import built at runtime: ${snippet}`);
+      }
+      if (value === undefined) continue;
+      let url = visit(value);
+      if (url !== value) {
+        // The lexer can also decode an escaped leading slash in a template glob.
+        if (entry.glob) fail(`${file}: root-relative module template: ${value}`);
+        if (!/^\.\.?\//.test(url)) url = './' + url;
+        const dynamic = entry.type === 'dynamic';
+        edits.push([entry.start - (dynamic ? 0 : 1), entry.end + (dynamic ? 0 : 1),
+          JSON.stringify(url).replaceAll('<', '\\u003c')]);
+      } else if (!/^(?:\.\.?\/|[a-z][a-z\d+.-]*:)/i.test(url)) {
+        fail(`${file}: bare module specifier: ${value}`);
+      }
+    }
+    for (const [start, end, value] of edits.reverse()) text = text.slice(0, start) + value + text.slice(end);
+    return text.replace(/(\bnew\s+URL\s*\(\s*)(["'])(\/[^"'\r\n]*)\2/g,
+      (_, prefix, quote, value) => prefix + quote + visit(value) + quote);
+  };
+  const htmlTag = (tag) => tag.replace(/(\s)(href|src|srcset|data-src|data-twin|content|poster|action|style)(\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi,
+    (whole, space, attr, eq, double, single, plain) => {
+      const value = decodeHTMLAttribute(double ?? single ?? plain).replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
+      const name = attr.toLowerCase();
+      let rel;
+      if (name === 'style') rel = css(value);
+      else if (name === 'content') rel = value.startsWith('/') ? visit(value) : value.replace(/(\burl\s*=\s*)(\/\S+)/i, (_, prefix, url) => prefix + visit(url));
+      else if (name === 'srcset') rel = value.replace(/((?:^|,)\s*)(data:[^,\s]*,[^\s]+|\/[^\s,]+)/gi, (_, prefix, url) => prefix + visit(url));
+      else rel = visit(value);
+      return rel === value ? whole : `${space}${attr}${eq}"${escHtml(rel)}"`;
+    });
+  if (file.endsWith('.css')) return css(source);
+  if (/\.[cm]?js$/.test(file)) return js(source);
+  return source.replace(HTML_SEGMENT,
+    (whole, open, type, body, close) => {
+      if (whole.startsWith('<!--')) return whole;
+      if (!open) return htmlTag(whole);
+      return htmlTag(open) + (type.toLowerCase() === 'style' ? css(body) : js(body)) + close;
+    });
+}
+
+async function minifyInlineScripts(html, file) {
+  const parts = [];
+  let end = 0;
+  for (const [index, match] of [...html.matchAll(HTML_SEGMENT)].entries()) {
+    const [tag, open, type, body, close] = match;
+    if (type?.toLowerCase() !== 'script' || /\ssrc\s*=/i.test(open)) continue;
+    const { code } = await transformWithEsbuild(body, `${file}-inline-${index}.js`, { minify: true });
+    parts.push(html.slice(end, match.index), open, code.trim(), close);
+    end = match.index + tag.length;
+  }
+  parts.push(html.slice(end));
+  return parts.join('');
+}
+
+async function postprocess(out, pages, SITE) {
+  await initModuleLexer;
+  const legacy = readJson(path.join(REPO, 'content/legacy-fragments.json'));
+  if (!Array.isArray(legacy) || legacy.length !== 43 || legacy.some((id) => typeof id !== 'string' || !id) ||
+      new Set(legacy).size !== legacy.length) fail('invalid frozen legacy fragment list');
+  const ids = {};
+  for (const pg of PAGES) {
+    ids[pg.id] = {};
+    for (const l of LANGS) {
+      const file = pages[pg.id][l].out;
+      const html = read(path.join(out, file));
+      const list = htmlIds(html);
+      const set = new Set(list);
+      if (list.length !== set.size) fail(`${file}: duplicate id: ${list.find((id, i) => list.indexOf(id) !== i)}`);
+      ids[pg.id][l] = set;
+    }
+  }
+  for (const pg of PAGES) {
+    for (const l of LANGS) {
+      const { out: file, strings } = pages[pg.id][l];
+      let html = read(path.join(out, file));
+      // SiteHeader owns the twin link. Add the original no-JS name using the same copy as its runtime label.
+      const languageLink = /(<a\b[^>]*\bdata-pk="lang-link"[^>]*>)[^<]+(<\/a>)/g;
+      if ([...html.matchAll(languageLink)].length !== 1) fail(`${file}: expected one kit language link`);
+      html = html.replace(languageLink, (_, open, close) =>
+        `${open}<span>${escHtml(strings['meta.otherLangName'].plain)}</span><span class="vh" lang="en"> (${escHtml(strings['meta.otherLangLabel'].plain)})</span>${close}`);
+      if (pg.forwardFrom) {
+        const own = ids[pg.id][l];
+        const target = ids[pg.forwardFrom][l];
+        for (const id of legacy) {
+          if (!target.has(id)) fail(`${file}: missing legacy fragment target #${id}`);
+          if (own.has(id)) fail(`${file}: legacy fragment #${id} collides with a project id`);
+        }
+        const forward = [...new Set([...legacy, ...[...target].filter((id) => !own.has(id))])];
+        if (html.split(FORWARD_PLACEHOLDER).length !== 2) fail(`${file}: missing or repeated forward list placeholder`);
+        html = html.replace(FORWARD_PLACEHOLDER, () => JSON.stringify(forward).replaceAll('<', '\\u003c'));
+      }
+      if (html.split(SITE).length !== 3) fail(`${file}: expected SITE_URL exactly twice (hreflang pair)`);
+      if (l === 'en' && /SCDream|\.otf\b/.test(html)) fail(`the EN page ${file} must not reference Korean font files`);
+      if (/\{\{/.test(html)) fail(`leftover "{{" in ${file}`);
+      write(out, file, html);
+    }
+  }
+  for (const file of outputFiles(out).filter((f) => /\.(?:html|css|[cm]?js)$/.test(f))) {
+    const source = read(path.join(out, file));
+    const compact = file.endsWith('.html') ? await minifyInlineScripts(source, file) : source;
+    const rewritten = assetReferences(compact, file, true);
+    assetReferences(rewritten, file, false);
+    if (rewritten !== source) write(out, file, rewritten);
+  }
+}
+
+async function build(opts, stage) {
+  const SITE = siteUrl();
+  const state = prepare(opts, SITE);
+  const out = path.join(stage, 'output');
+  renderAstro(stage, out, state, SITE);
+  emitRedirects(out, state, SITE);
+  checkUsage(state);
+  for (const asset of ['assets/site.css', 'assets/site.js']) {
+    const { code } = await transformWithEsbuild(read(path.join(out, asset)), asset, { minify: true });
+    write(out, asset, code);
+  }
+  await postprocess(out, state.pages, SITE);
+  fs.rmSync(path.join(out, '.paper-kit-output'), { force: true });
+  write(out, '.nojekyll', '');
+  write(out, MARKER, MARKER_TEXT);
+  return { out, SITE };
+}
 /* realpath of the nearest existing ancestor, plus the segments that do not exist yet */
 function realish(p) {
   const rest = [];
@@ -705,71 +797,153 @@ function realish(p) {
 }
 const within = (child, dir) => child === dir || child.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
 
-/* Refuse any --out that could delete something that is not a previous build output.
-   Runs before the build writes or deletes anything. */
-function checkOut(out) {
-  const real = realish(out);
+/* Check the canonical path before creating parent directories or a lock file. */
+function checkDestination(out) {
   const repo = fs.realpathSync(REPO);
   const home = (() => { try { return fs.realpathSync(os.homedir()); } catch (e) { return path.resolve(os.homedir()); } })();
   const why =
-    real === path.parse(real).root ? 'it is the filesystem root'
-    : real === home ? 'it is the home directory'
-    : within(repo, real) ? 'it is the repository or one of its ancestors'
-    : within(real, path.join(repo, '.git')) ? 'it is inside .git'
-    : SOURCE_DIRS.some((d) => within(real, path.join(repo, d))) ? `it is inside a source directory (${SOURCE_DIRS.join(', ')})`
+    out === path.parse(out).root ? 'it is the filesystem root'
+    : out === home ? 'it is the home directory'
+    : within(repo, out) ? 'it is the repository or one of its ancestors'
+    : within(out, path.join(repo, '.git')) ? 'it is inside .git'
+    : SOURCE_DIRS.some((d) => within(out, path.join(repo, d))) ? `it is inside a source directory (${SOURCE_DIRS.join(', ')})`
     : null;
   if (why) fail(`refusing --out ${out}: ${why}`);
-  let st = null;
-  try { st = fs.lstatSync(out); } catch (e) { if (e.code !== 'ENOENT') throw e; }
-  if (!st) return;
-  if (st.isSymbolicLink()) fail(`refusing --out ${out}: it is a symbolic link`);
-  if (!st.isDirectory()) fail(`refusing --out ${out}: it exists and is not a directory`);
-  const entries = fs.readdirSync(out);
-  if (!entries.length) return;
-  let mark = null;
-  try {
-    const ms = fs.lstatSync(path.join(out, MARKER));
-    if (ms.isFile()) mark = fs.readFileSync(path.join(out, MARKER), 'utf8');
-  } catch (e) { /* no marker */ }
-  if (mark !== MARKER_TEXT) fail(`refusing --out ${out}: it exists, is not empty and has no ${MARKER} marker, so it is not a previous build output (nothing was deleted; remove it yourself or choose another directory)`);
 }
 
-function main() {
-  let opts;
-  try {
-    opts = parseArgs(process.argv.slice(2));
-    checkOut(opts.out);
-  } catch (e) { console.error(`build: ${e instanceof BuildError ? 'FAILED: ' : ''}${e.message}`); process.exit(1); }
-  const out = opts.out;
-  const parent = path.dirname(out);
-  fs.mkdirSync(parent, { recursive: true });
-  const tmp = fs.mkdtempSync(path.join(parent, `.${path.basename(out)}.tmp-`));
-  const cleanup = () => { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { /* best effort */ } };
-  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(1); });
-  let res;
-  try {
-    res = build(opts, tmp);
-  } catch (e) {
-    cleanup();
-    console.error(e instanceof BuildError ? `build: FAILED: ${e.message}` : e);
-    process.exit(1);
+function fileText(file) {
+  if (fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) return fs.readFileSync(file, 'utf8');
+}
+
+/* Read the destination only while holding its lock. Return true for marked, non-empty output. */
+function checkOut(out) {
+  const st = fs.lstatSync(out, { throwIfNoEntry: false });
+  if (!st) return false;
+  if (st.isSymbolicLink()) fail(`refusing --out ${out}: it is a symbolic link`);
+  if (!st.isDirectory()) fail(`refusing --out ${out}: it exists and is not a directory`);
+  if (!fs.readdirSync(out).length) return false;
+  if (fileText(path.join(out, MARKER)) !== MARKER_TEXT) fail(`refusing --out ${out}: it exists, is not empty and has no ${MARKER} marker, so it is not a previous build output (nothing was deleted; remove it yourself or choose another directory)`);
+  return true;
+}
+
+const previousPath = (out) => path.join(path.dirname(out), `.${path.basename(out)}.cc-site-previous`);
+const exists = (file) => !!fs.lstatSync(file, { throwIfNoEntry: false });
+// Binding to the canonical path keeps the record useful without storing a local absolute path.
+const ownerText = (out) => createHash('sha256').update(out).digest('hex') + '\n';
+
+function restorePrevious(out) {
+  const hasBuild = checkOut(out);
+  const previous = previousPath(out);
+  const previousStat = fs.lstatSync(previous, { throwIfNoEntry: false });
+  const owner = path.join(out, PREVIOUS_OWNER);
+  const hasOwner = exists(owner);
+  if (previousStat && (!previousStat.isDirectory() ||
+    fileText(path.join(previous, MARKER)) !== MARKER_TEXT ||
+    fileText(path.join(previous, PREVIOUS_OWNER)) !== ownerText(out))) {
+    fail(`refusing --out ${out}: ${previous} is not an owned backup for this output (nothing was deleted)`);
   }
-  let old = null;
-  try {
-    if (fs.existsSync(out)) {
-      old = `${out}.old-${process.pid}`;
-      fs.renameSync(out, old);
+  if (hasOwner && fileText(owner) !== ownerText(out)) fail(`refusing --out ${out}: invalid backup owner record`);
+  if (previousStat) {
+    if (hasBuild) fs.rmSync(previous, { recursive: true });
+    else {
+      fs.renameSync(previous, out);
+      fs.unlinkSync(owner);
     }
-    fs.renameSync(tmp, out);
-  } catch (e) {
-    cleanup();
-    if (old && !fs.existsSync(out)) fs.renameSync(old, out);
-    console.error(`build: FAILED: cannot replace ${out}: ${e.message}`);
-    process.exit(1);
   }
-  if (old) fs.rmSync(old, { recursive: true, force: true });
-  console.log(`build: OK -> ${path.relative(process.cwd(), out) || out}  (SITE_URL ${res.site}${res.site === PLACEHOLDER_URL ? ', placeholder' : ''})`);
-  console.log(res.report.join('\n'));
+  // A process can stop after adding the record but before moving its output aside.
+  if (hasOwner) fs.unlinkSync(owner);
+  return hasBuild || Boolean(previousStat);
+}
+
+function publish(built, out) {
+  const parent = path.dirname(out);
+  const temp = fs.mkdtempSync(path.join(parent, `.${path.basename(out)}.tmp-`));
+  try {
+    fs.cpSync(built, temp, { recursive: true });
+    withLock(out, 'exclusive', () => {
+      const previous = previousPath(out);
+      const saved = restorePrevious(out);
+      if (saved) {
+        const record = path.join(temp, PREVIOUS_OWNER);
+        fs.writeFileSync(record, ownerText(out), { flag: 'wx' });
+        const owner = path.join(out, PREVIOUS_OWNER);
+        fs.renameSync(record, owner);
+        try {
+          fs.renameSync(out, previous);
+        } catch (error) {
+          fs.unlinkSync(owner);
+          throw error;
+        }
+      }
+      try {
+        fs.renameSync(temp, out);
+      } catch (error) {
+        restorePrevious(out);
+        throw error;
+      }
+      if (saved) restorePrevious(out);
+    });
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+}
+
+function compare(actual, expected) {
+  const left = new Set(outputFiles(actual));
+  const right = new Set(outputFiles(expected));
+  const problems = [];
+  for (const file of [...new Set([...left, ...right])].sort()) {
+    if (!left.has(file)) problems.push(`missing: ${file}`);
+    else if (!right.has(file)) problems.push(`extra: ${file}`);
+    else if (!fs.readFileSync(path.join(actual, file)).equals(fs.readFileSync(path.join(expected, file)))) {
+      problems.push(`different: ${file}`);
+    }
+  }
+  if (problems.length) fail(`compare: FAIL\n${problems.join('\n')}`);
+  console.log(`compare: PASS (${left.size} files)`);
+}
+
+async function main() {
+  let stage;
+  function cleanup() {
+    if (stage) fs.rmSync(stage, { recursive: true, force: true });
+  }
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { cleanup(); process.exit(1); });
+  try {
+    const opts = parseArgs(process.argv.slice(2));
+    if (!opts.compare) {
+      opts.out = path.join(realish(path.dirname(opts.out)), path.basename(opts.out));
+      checkDestination(opts.out);
+      fs.mkdirSync(path.dirname(opts.out), { recursive: true });
+      withLock(opts.out, 'exclusive', () => restorePrevious(opts.out));
+    }
+    stage = fs.mkdtempSync(path.join('/tmp', 'cc-site-'));
+    const expected = path.join(stage, 'compare');
+    if (opts.compare) {
+      const reference = realish(opts.compare);
+      withLock(reference, 'exclusive', () => {
+        if (!exists(reference) || exists(path.join(reference, PREVIOUS_OWNER))) restorePrevious(reference);
+        // Compare may also read a copied output without a build marker.
+        outputFiles(reference);
+        fs.cpSync(reference, expected, { recursive: true, dereference: true });
+      });
+    }
+    const { out, SITE } = await build(opts, stage);
+    if (opts.compare) compare(out, expected);
+    else {
+      publish(out, opts.out);
+      console.log(`build: OK -> ${path.relative(process.cwd(), opts.out) || opts.out}  (SITE_URL ${SITE}${SITE === PLACEHOLDER_URL ? ', placeholder' : ''})`);
+      for (const file of outputFiles(out).filter((f) => /\.(?:html|css|[cm]?js)$/.test(f))) {
+        const bytes = fs.readFileSync(path.join(out, file));
+        console.log(`  ${file.padEnd(32)} ${String(bytes.length).padStart(7)} B  gz ${String(gz(bytes)).padStart(6)} B`);
+      }
+    }
+  } catch (error) {
+    console.error(`build: FAILED: ${error.message}`);
+    process.exitCode = 1;
+  } finally {
+    cleanup();
+  }
 }
 
 main();

@@ -1,0 +1,27 @@
+---
+import NavList from '../NavList.astro'
+import EditionNav from './EditionNav.astro'
+import type { PageCopy } from '../../lib/copy'
+interface Props { copy: PageCopy; toc: string[] }
+const { copy, toc } = Astro.props
+const { a, nav, urls } = copy
+const current = (here: boolean) => here ? 'page' as const : undefined
+const tabs = [
+  { href: urls.orchHref, label: a('site.orchPages.0'), ariaLabel: a('site.orchOverviewLabel'), current: current(nav.isOverview) },
+  { href: urls.workflowHref, label: a('site.orchPages.1'), current: current(nav.isWorkflow) },
+  { href: urls.guideHref, label: a('site.orchPages.2'), current: current(nav.isGuide) },
+]
+const sections = toc.map((id, i) => ({ href: '#' + id, label: a('meta.nav.' + i) }))
+---
+<div class:list={['sn-sub', { 'sn-project': nav.isProject }]}>
+  <div class="pk-frame">
+    <EditionNav {copy} />
+    {nav.inOrch && <NavList class="sn-pages" variant="tabs" label={a('site.orchPagesLabel')} items={tabs} />}
+    {sections.length > 0 && (
+      <div class="sn-toc-row">
+        <span class="sn-toc-title" id="sn-toc-title" aria-hidden="true">{a('site.tocLabel')}</span>
+        <NavList class="sn-toc" variant="toc" label={a('site.tocLabel')} items={sections} />
+      </div>
+    )}
+  </div>
+</div>

@@ -1,0 +1,146 @@
+---
+import WorkflowSprite from '../figures/WorkflowSprite.astro'
+import PageShell from '../shell/PageShell.astro'
+import { pageCopy } from '../../lib/copy'
+import LoopFigure from '../figures/LoopFigure.astro'
+import PipelineFigure from '../figures/PipelineFigure.astro'
+import ReviewsFigure from '../figures/ReviewsFigure.astro'
+import GpuFigure from '../figures/GpuFigure.astro'
+import RolesFigure from '../figures/RolesFigure.astro'
+import Card from '../Card.astro'
+const { lang } = Astro.props
+const copy = pageCopy('workflow', lang)
+const { t, a, v, items, urls } = copy
+---
+<PageShell {copy} toc={["loop", "methods", "flows", "roles", "tips"]}>
+  <WorkflowSprite />
+  <!-- 1. hero -->
+  <section class="hero" id="hero" aria-labelledby="hero-title">
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <p class="eyebrow"><Fragment set:html={t('hero.eyebrow')} /></p>
+        <h1 id="hero-title"><Fragment set:html={t('hero.h1')} /></h1>
+        <p class="lede"><Fragment set:html={t('hero.lede')} /></p>
+        <div class="btn-row hero-cta">
+          <a class="btn btn-primary" href="#loop"><Fragment set:html={t('hero.ctaPrimary')} /><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          <a class="btn btn-secondary" href={urls.homeHref}><Fragment set:html={t('hero.ctaSecondary')} /></a>
+        </div>
+      </div>
+      <div class="hero-side">
+        <div class="wf-orbit" aria-hidden="true">
+          <svg class="wf-orbit-ring" viewBox="0 0 200 200" focusable="false">
+            <circle cx="100" cy="100" r="78"/>
+          </svg>
+          {items('loop.stages').map((itemPath, index) => <Fragment><span class="wf-orbit-node"><svg class="ico"><use href={'#i-stage-' + (index + 1)}/></svg></span>
+          </Fragment>)}
+          <span class="wf-orbit-core"><svg class="brand-mark" viewBox="0 0 24 24"><circle class="bm-a" cx="9" cy="12" r="6.5"/><circle class="bm-b" cx="15" cy="12" r="6.5"/></svg></span>
+        </div>
+        <p class="callout wf-hero-note"><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg><span><Fragment set:html={t('hero.note')} /></span></p>
+        <button type="button" class="btn btn-ghost motion-btn" data-motion-toggle data-label-pause={a('meta.motionPause')} data-label-resume={a('meta.motionResume')}>
+          <svg class="ico ico-pause" aria-hidden="true"><use href="#i-pause"/></svg><svg class="ico ico-play" aria-hidden="true"><use href="#i-play"/></svg><span data-motion-label><Fragment set:html={t('meta.motionPause')} /></span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. the research loop: Figure 1 (loop.js) -->
+  <section class="section" id="loop" aria-labelledby="loop-title">
+    <div class="card">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">01</span><span class="kicker-sep"> · </span><Fragment set:html={t('loop.kicker')} /></p>
+        <h2 id="loop-title"><Fragment set:html={t('loop.h2')} /></h2>
+        <p class="sub"><Fragment set:html={t('loop.p')} /></p>
+      </div>
+      <LoopFigure {copy} />
+    </div>
+  </section>
+
+  <!-- 3. methods: nine icon tiles -->
+  <section class="section" id="methods" aria-labelledby="methods-title">
+    <div class="card">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">02</span><span class="kicker-sep"> · </span><Fragment set:html={t('methods.kicker')} /></p>
+        <h2 id="methods-title"><Fragment set:html={t('methods.h2')} /></h2>
+      </div>
+      <ul class="wf-tiles">
+        {items('methods.cards').map((itemPath, index) => <Fragment><li class="wf-tile rv" style={'--i:' + index}>
+          <Card title={a(itemPath + '.title')}>
+            <span slot="icon" class="wf-tile-ico" aria-hidden="true"><svg class="ico"><use href={'#i-' + v(itemPath + '.icon')}/></svg></span>
+            <p><Fragment set:html={t(itemPath + '.text')} /></p>
+          </Card>
+        </li>
+        </Fragment>)}
+      </ul>
+    </div>
+  </section>
+
+  <!-- 4. automated flows: Figures 2-4 -->
+  <section class="section" id="flows" aria-labelledby="flows-title">
+    <div class="card">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">03</span><span class="kicker-sep"> · </span><Fragment set:html={t('flows.kicker')} /></p>
+        <h2 id="flows-title"><Fragment set:html={t('flows.h2')} /></h2>
+      </div>
+
+      <PipelineFigure {copy} />
+
+      <ReviewsFigure {copy} />
+      <ul class="wf-notes rv">
+        <li><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg><span><Fragment set:html={t('flows.reviews.milestone')} /></span></li>
+        <li><svg class="ico" aria-hidden="true"><use href="#i-chart"/></svg><span><Fragment set:html={t('flows.reviews.count')} /></span></li>
+        <li class="is-caution"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg><span><Fragment set:html={t('flows.reviews.caution')} /></span></li>
+      </ul>
+
+      <GpuFigure {copy} />
+      <ul class="wf-notes rv">
+        {items('flows.gpu.notes').map((itemPath, index) => <Fragment><li><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg><span><Fragment set:html={t(itemPath)} /></span></li>
+        </Fragment>)}
+      </ul>
+    </div>
+  </section>
+
+  <!-- 5. roles: Figure 5 -->
+  <section class="section" id="roles" aria-labelledby="roles-title">
+    <div class="card">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">04</span><span class="kicker-sep"> · </span><Fragment set:html={t('roles.kicker')} /></p>
+        <h2 id="roles-title"><Fragment set:html={t('roles.h2')} /></h2>
+        <p class="sub"><Fragment set:html={t('roles.p')} /></p>
+      </div>
+      <RolesFigure {copy} />
+      <ul class="wf-notes rv">
+        {items('roles.notes').map((itemPath, index) => <Fragment><li><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg><span><Fragment set:html={t(itemPath)} /></span></li>
+        </Fragment>)}
+      </ul>
+    </div>
+  </section>
+
+  <!-- 6. what stays manual -->
+  <section class="section" id="manual" aria-labelledby="manual-title">
+    <div class="card">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">05</span><span class="kicker-sep"> · </span><Fragment set:html={t('manual.kicker')} /></p>
+        <h2 id="manual-title"><Fragment set:html={t('manual.h2')} /></h2>
+      </div>
+      <ul class="wf-manual">
+        {items('manual.items').map((itemPath, index) => <Fragment><li class="rv" style={'--i:' + index}><span class="wf-manual-ico" aria-hidden="true"><svg class="ico"><use href={'#i-manual-' + (index + 1)}/></svg></span><h3><Fragment set:html={t(itemPath + '.title')} /></h3><p><Fragment set:html={t(itemPath + '.text')} /></p></li>
+        </Fragment>)}
+      </ul>
+    </div>
+  </section>
+
+  <!-- 7. tips -->
+  <section class="section" id="tips" aria-labelledby="tips-title">
+    <div class="card">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">06</span><span class="kicker-sep"> · </span><Fragment set:html={t('tips.kicker')} /></p>
+        <h2 id="tips-title"><Fragment set:html={t('tips.h2')} /></h2>
+      </div>
+      <ul class="wf-tips">
+        {items('tips.items').map((itemPath, index) => <Fragment><li class="rv" style={'--i:' + index}><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span><Fragment set:html={t(itemPath)} /></span></li>
+        </Fragment>)}
+      </ul>
+    </div>
+  </section>
+</div>
+</PageShell>

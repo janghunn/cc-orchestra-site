@@ -1,0 +1,42 @@
+---
+import FigureFrame from '../FigureFrame.astro'
+const { copy } = Astro.props
+const { t, cap, items } = copy
+---
+<div class="figure rv">
+  <FigureFrame id="fig-problem">
+    <div class="cmp">
+      <div class="cmp-card is-solo">
+        <svg class="cmp-art" viewBox="0 0 200 72" aria-hidden="true">
+          <path class="cmp-loop" d="M118 36c0-16 34-22 34 0s-34 16-34 0"/>
+          <path class="cmp-loop-tip" d="M146 25l6 3-4 5"/>
+          <rect class="cmp-node" x="54" y="20" width="64" height="32" rx="10"/>
+          <circle class="cmp-dot" cx="86" cy="36" r="5"/>
+        </svg>
+        <h3><Fragment set:html={t('problem.fig.leftTitle')} /></h3>
+        <ul class="cmp-list">
+          {items('problem.fig.left').map((itemPath, index) => <Fragment><li><Fragment set:html={t(itemPath)} /></li>
+          </Fragment>)}
+        </ul>
+      </div>
+      <span class="cmp-vs" aria-hidden="true"><svg class="ico"><use href="#i-swap"/></svg></span>
+      <div class="cmp-card is-duo">
+        <svg class="cmp-art" viewBox="0 0 200 72" aria-hidden="true">
+          <path class="cmp-wire" d="M40 36H160"/>
+          <rect class="cmp-node fam-b" x="14" y="20" width="52" height="32" rx="10"/>
+          <rect class="cmp-node fam-a" x="74" y="20" width="52" height="32" rx="10"/>
+          <rect class="cmp-node fam-b" x="134" y="20" width="52" height="32" rx="10"/>
+          <circle class="cmp-dot fam-b" cx="40" cy="36" r="5"/>
+          <circle class="cmp-dot fam-a" cx="100" cy="36" r="5"/>
+          <circle class="cmp-dot fam-b" cx="160" cy="36" r="5"/>
+        </svg>
+        <h3><Fragment set:html={t('problem.fig.rightTitle')} /></h3>
+        <ol class="cmp-list cmp-steps">
+          {items('problem.fig.right').map((itemPath, index) => <Fragment><li><Fragment set:html={t(itemPath)} /></li>
+          </Fragment>)}
+        </ol>
+      </div>
+    </div>
+    <Fragment slot="caption"><Fragment set:html={cap('problem.fig.caption')} /></Fragment>
+  </FigureFrame>
+</div>

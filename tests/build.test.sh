@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for scripts/build.mjs. Run from anywhere: bash tests/build.test.sh
-# Each case copies src, scripts, content, fonts and facts.json into a fresh throwaway repository, applies one
+# Each case copies the production build inputs into a fresh throwaway repository, applies one
 # synthetic edit to the copy and builds it into a temp directory. Names inherited from Object.prototype
 # (toString, constructor) must be treated as unknown, never resolved. Nothing here touches the real dist/.
 set -u
@@ -15,7 +15,7 @@ bad() { fail=$((fail + 1)); echo "FAIL - $1"; [ -n "${2:-}" ] && sed 's/^/      
 # fresh: new copy of the build inputs in $R
 fresh() {
   n=$((n + 1)); R="$W/repo$n"
-  mkdir -p "$R" && (cd "$ROOT" && cp -R src scripts content fonts facts.json "$R/") || { echo "cannot copy build inputs" >&2; exit 2; }
+  mkdir -p "$R" && (cd "$ROOT" && cp -R src scripts content kit fonts facts.json package.json "$R/") && ln -s "$ROOT/node_modules" "$R/node_modules" || { echo "cannot copy build inputs" >&2; exit 2; }
 }
 # json FILE JS: edit a JSON file of the copy; JS sees the parsed file as j
 json() {
@@ -23,11 +23,12 @@ json() {
     new Function("j", process.argv[2])(j); fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n");' "$R/$1" "$2" \
     || { echo "cannot edit $1" >&2; exit 2; }
 }
-# tpl TEXT: insert TEXT on its own line after <head> in the copy's src/page.html
+# tpl TEXT: insert markup into the copied overview component.
 tpl() {
-  node -e 'const fs = require("fs"); const f = process.argv[1]; const s = fs.readFileSync(f, "utf8");
-    if (!s.includes("<head>\n")) process.exit(1); fs.writeFileSync(f, s.replace("<head>\n", "<head>\n" + process.argv[2] + "\n"));' \
-    "$R/src/page.html" "$1" || { echo "cannot edit src/page.html" >&2; exit 2; }
+  node -e 'const fs = require("node:fs"); const file = process.argv[1]; const src = fs.readFileSync(file, "utf8");
+    const close = "</PageShell>"; if (!src.includes(close)) process.exit(1);
+    fs.writeFileSync(file, src.replace(close, () => process.argv[2] + "\n" + close));' \
+    "$R/src/components/pages/Overview.astro" "$1" || { echo "cannot edit Overview.astro" >&2; exit 2; }
 }
 # run: expected-exit, name, expected-output-fragment, build arguments...
 run() {
@@ -39,7 +40,298 @@ run() {
 }
 
 fresh
-run 0 "b0 unmodified copy builds" "build: OK" --out "$W/dist$n"
+PAPER_KIT_BASE=/external-prefix run 0 "b0 unmodified copy builds with an inherited kit base" "build: OK" --out "$W/dist$n"
+if python3 - "$W/dist$n" "$R" <<'PY_OUTPUT'
+import re
+import sys
+import json
+from html import unescape
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import urlsplit
+
+out, repo = map(Path, sys.argv[1:])
+
+assert (out / "assets/ko-font.css").read_bytes() == (repo / "src/css/ko-font.css").read_bytes()
+assert sorted(str(p.relative_to(out)) for p in (out / "fonts").rglob("*.otf")) == [
+    "fonts/ko/SCDream4.otf", "fonts/ko/SCDream6.otf"
+]
+for name in ("SCDream4.otf", "SCDream6.otf", "SHA256SUMS", "LICENSE-S-Core-Dream.txt"):
+    assert (out / "fonts/ko" / name).read_bytes() == (repo / "fonts/ko" / name).read_bytes()
+assert (out / "fonts/ko/LICENSE-S-Core-Dream.png").read_bytes() == (
+    repo / "kit/assets/fonts/LICENSE-S-Core-Dream.png"
+).read_bytes()
+assert (out / "fonts/LICENSE-S-Core-Dream.txt").read_bytes() == (repo / "fonts/ko/LICENSE-S-Core-Dream.txt").read_bytes()
+
+class Shell(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.footer = False
+        self.credit = 0
+        self.theme = []
+        self.licences = []
+        self.wrap = False
+        self.geist_preloads = []
+
+    def handle_starttag(self, tag, attributes):
+        attrs = dict(attributes)
+        classes = attrs.get("class", "").split()
+        self.wrap |= "wrap" in classes
+        if tag == "link" and attrs.get("rel") == "preload" and "Geist" in attrs.get("href", ""):
+            self.geist_preloads.append(attrs["href"])
+        if tag == "footer":
+            self.footer = True
+        if self.footer and "foot-credit" in classes:
+            self.credit += 1
+        assert not (self.footer and tag == "p" and attrs.get("lang") == "ko")
+        if attrs.get("data-pk") == "theme-toggle":
+            self.theme.append(attrs)
+        if self.footer and tag == "a" and any(
+            attrs.get("href", "").endswith(name) for name in ("LICENSE-S-Core-Dream.txt", "OFL-Geist.txt")
+        ):
+            self.licences.append(attrs["href"])
+
+    def handle_endtag(self, tag):
+        if tag == "footer":
+            self.footer = False
+
+for lang in ("en", "ko"):
+    for route, copy_name in (("", "project"), ("cc-orch", ""), ("cc-orch/workflow", "workflow"),
+                             ("cc-orch/guide", "guide"), ("cc-doc", "doc")):
+        page = out / ("ko" if lang == "ko" else "") / route / "index.html"
+        html = page.read_text()
+        shell = Shell()
+        shell.feed(html)
+        assert not shell.wrap, page
+        assert not shell.geist_preloads, (page, shell.geist_preloads)
+        scripts = re.findall(r'<script\b(?![^>]*\ssrc\s*=)[^>]*>(.*?)</script>', html, re.S)
+        assert any("cc-geistfont" in script for script in scripts), page
+        assert all(len(script.strip().splitlines()) == 1 for script in scripts), page
+        assert shell.credit == (lang == "ko"), page
+        assert len(shell.theme) == 1 and "aria-label" not in shell.theme[0], page
+        assert shell.theme[0].get("aria-pressed") == "false", page
+        meta = json.loads((repo / "content" / f"{copy_name + '.' if copy_name else ''}{lang}.json").read_text())["meta"]
+        lang_link = re.search(r'<a\b[^>]*data-pk="lang-link"[^>]*><span>([^<]+)</span>'
+                              r'<span class="vh" lang="en"> \(([^<]+)\)</span></a>', html)
+        assert lang_link and tuple(map(unescape, lang_link.groups())) == (
+            meta["otherLangName"], meta["otherLangLabel"]), f"{page}: missing static language link name"
+        assert ("assets/ko-font.css" in html) == (lang == "ko"), page
+        assert ('400 1em "SCDream"' in html) == (lang == "ko"), page
+        assert ('700 1em "SCDream"' in html) == (lang == "ko"), page
+        assert ("cc-kofont" in html) == (lang == "ko"), page
+        assert "ppk-kofont" not in html and "/external-prefix/" not in html, page
+        assert not re.search(r'@font-face[^}]+\.otf', html), page
+        assert len(shell.licences) == 2, page
+        for href in shell.licences:
+            local = urlsplit(href)
+            assert not local.netloc and not local.path.startswith("/"), href
+            assert (page.parent / local.path).is_file(), href
+
+for lang in ("", "ko"):
+    for route in ("guide", "workflow"):
+        page = out / lang / route / "index.html"
+        scripts = re.findall(r'<script\b(?![^>]*\ssrc\s*=)[^>]*>(.*?)</script>', page.read_text(), re.S)
+        assert len(scripts) == 1 and len(scripts[0].strip().splitlines()) == 1, page
+
+js = (out / "assets/site.js").read_text()
+assert "MutationObserver" in js and "color-scheme" in js and "data-theme" in js
+assert not re.search(r"theme\.setAttribute\(['\"]aria-label", (repo / "src/js/language.js").read_text())
+css = (out / "assets/site.css").read_text()
+assert "var(--font-ko)" in css and "Korean Fallback" not in css
+assert not re.search(r"\d+ch\b", css), "font-dependent widths can shift at the Geist switch"
+
+def font_faces(family):
+    return [
+        face for face in re.findall(r"@font-face\s*\{([^}]*)}", css)
+        if re.search(r"font-family:\s*['\"]?" + re.escape(family) + r"['\"]?;", face)
+    ]
+
+sans_faces = font_faces("Geist Fallback")
+assert len(sans_faces) == 2, "Geist needs separate regular and bold fallback faces"
+for weight, adjust in (("100 599", "104.74%"), ("600 1000", "103.67%")):
+    matches = [face for face in sans_faces if re.search(r"font-weight:\s*" + weight + r"\s*;", face)]
+    assert len(matches) == 1, weight
+    assert "local(" in matches[0] and "url(" not in matches[0]
+    assert re.search(r"size-adjust:\s*" + re.escape(adjust), matches[0]), weight
+mono_faces = font_faces("Geist Mono Fallback")
+assert len(mono_faces) == 1 and "local(" in mono_faces[0] and "url(" not in mono_faces[0]
+assert re.search(r"size-adjust:\s*99\.98%", mono_faces[0])
+mobile_tabs = re.search(r"@media\s*\(max-width:\s*479px\)\s*\{\s*((?:nav)?\.sn-pages ul)\s*\{([^}]+)\}", css)
+assert mobile_tabs and all(re.search(rule, mobile_tabs[2]) for rule in (
+    r"gap:\s*var\(--s1\)", r"padding-inline:\s*6px", r"scroll-padding-inline:\s*6px"
+)), "mobile tabs need a tighter gap and focus-ring clearance"
+
+# These two descendant/attribute selectors have no IDs or pseudo-classes.
+def tab_specificity(selector):
+    classes_or_attrs = re.findall(r"\.[\w-]+|\[[^\]]+\]", selector)
+    types = re.findall(r"(?:^|\s)[a-z][\w-]*", selector)
+    return (0, len(classes_or_attrs), len(types))
+
+site_selector = mobile_tabs[1]
+for lang in ("", "ko"):
+    for route in ("cc-orch", "cc-orch/workflow", "cc-orch/guide"):
+        page = out / lang / route / "index.html"
+        html = page.read_text()
+        scope = re.search(r'<nav\b[^>]*class="sn-pages"[^>]*>\s*<ul\b[^>]*?(data-astro-cid-[\w-]+)', html)[1]
+        kit_selector = f"ul[{scope}]"
+        kit_rule = re.search(re.escape(kit_selector) + r"\s*\{([^}]+)\}", html)
+        assert kit_rule and "overflow-x:auto" in kit_rule[1], page
+        assert "gap:var(--spacing-3)" in kit_rule[1] and "padding:" in kit_rule[1], page
+        assert re.search(r'<link\b[^>]*assets/site\.css[^>]*>', html).start() < kit_rule.start(), page
+        assert tab_specificity(site_selector) > tab_specificity(kit_selector), (
+            f"{page}: {site_selector} {tab_specificity(site_selector)} loses to "
+            f"{kit_selector} {tab_specificity(kit_selector)}"
+        )
+hero = re.search(r'(?:^|})\s*\.hero\s*\{([^}]+)\}', css, re.MULTILINE)[1]
+assert "background" not in hero and "border-bottom" in hero
+assert any(
+    "h1 em" in [selector.strip() for selector in selectors.split(",")]
+    and re.search(r"(?:^|;)\s*font-style:\s*normal(?:;|$)", declarations)
+    and re.search(r"(?:^|;)\s*color:\s*var\(--accent\)(?:;|$)", declarations)
+    for selectors, declarations in re.findall(r"([^{}]+)\{([^{}]+)\}", css)
+), "hero emphasis must be upright and use the accent alias"
+PY_OUTPUT
+then
+  ok "b0b deferred font routing, mobile tab clearance, footer links, pressed-state label, hero frame, and hero emphasis"
+else
+  bad "b0b output regressed"
+fi
+
+if python3 - "$W/dist$n" <<'PY_LAYOUT'
+import re
+import sys
+from pathlib import Path
+
+dist = Path(sys.argv[1])
+css = re.sub(r"/\*.*?\*/", "", (dist / "assets/site.css").read_text(), flags=re.S)
+css = re.sub(r"\s*([{}:;>])\s*", r"\1", css)
+problems = []
+
+def check(holds, problem):
+    if not holds:
+        problems.append(problem)
+
+def rule(selector):
+    selector = selector.replace(" > ", ">")
+    match = re.search(r"(?:^|})\s*" + re.escape(selector) + r"\{([^}]+)\}", css)
+    return match[1] if match else ""
+
+grid = rule(".pj-eds")
+check("display:grid" in grid and "grid-template-columns" not in grid and bool(re.search(
+    r"@media\s*\(min-width:\s*1024px\)\s*\{\s*\.pj-eds\s*\{\s*grid-template-columns:\s*repeat\(2,", css)),
+    "edition cards need one column below 1024px and two columns from 1024px")
+check("display:grid" in rule(".pj-pages li"), "page links and descriptions need separate rows")
+fits = rule(".pj-fits li")
+check("display:flex" in fits and not re.search(r"\b(?:border|background|padding)\s*:", fits),
+      "fit items need a plain checklist")
+
+for file in ("index.html", "ko/index.html"):
+    page = (dist / file).read_text()
+    section = re.search(r'<section\b[^>]*id="editions"[^>]*>(.*?)</section>', page, re.S)[1]
+    check(len(re.findall(r'<article\b[^>]*class="[^"]*\bpk-card\b', section)) == 2 and
+          not re.search(r'class="card"', section), f"{file}: edition cards must have one frame each")
+    check(len(re.findall(r'<li><a\b[^>]*>.*?</a><span>.*?</span></li>', section, re.S)) == 4,
+          f"{file}: page descriptions must be separate elements")
+    check(section.count('class="pj-fits"') == 2 and "wf-tips" not in section,
+          f"{file}: fit items must use the plain list instead of workflow tiles")
+
+figure = rule(".figure > figure")
+check(all(re.search(pattern, figure) for pattern in
+          (r"border:\s*0", r"background:\s*transparent", r"box-shadow:\s*none")),
+      "the figure card must share the section frame")
+
+def media(width, selector, declarations, bound="min"):
+    match = re.search(r"@media\s*\(" + bound + r"-width:" + str(width) + r"px\)\s*\{\s*" +
+                      re.escape(selector) + r"\{([^}]+)\}", css)
+    return match and all(item in match[1] for item in declarations)
+
+def columns(count):
+    return f"grid-template-columns:repeat({count},minmax(0,1fr))"
+
+check("grid-template-columns:minmax(0,1fr)" in rule(".cmp.gd-pair") and
+      media(860, ".cmp.gd-pair", (columns(2),)), "B1: guide gains and costs need equal tracks from 860px")
+check("margin-top:var(--sp-6)" in rule("#compare .gd-pair,.gd-closing"),
+      "B2: guide comparison panels need 32px of spacing above and below")
+check(all(value in rule(".gd-sub-title") for value in ("margin:var(--s5)", "font-size:var(--fs-md)")),
+      "B3: step headings need the h3 size and 40px top margin")
+check(media(640, ".gd-steps", (columns(2),)) and media(1024, ".gd-steps", (columns(4),)) and
+      media(760, "#guard .wf-tiles", (columns(3),)) and media(1024, ".wf-tiles", (columns(4),)) and
+      "grid-column:span 2" not in rule(".wf-tile:nth-child(n+9)"), "B4: card grids need even tracks")
+check("border:2px solid var(--line)" in rule(".gd-toc") and
+      "font-size:var(--fs-xs)" in rule(".gd-toc-title") and "min-height:44px" in rule(".gd-toc a"),
+      "B5: hero TOCs need a frame, small heading and full-size links")
+check("min-width:36rem" in rule("#tbl-routing") and
+      all(value in rule("#tbl-routing tbody th") for value in ("white-space:nowrap", "overflow-wrap:normal")),
+      "B6: give routing columns room and keep risk labels intact")
+pill_rule = rule('header[data-pk=site-header] .pk-pill')
+check(all(value in pill_rule for value in ("color:var(--ink)", "font-size:var(--fs-sm)", "font-weight:600")),
+      "B7: theme and language pills need shared typography")
+check(media(479, "#main", ("padding-top:0",), "max") and
+      "#main{padding-top:0}.hero{padding-top:var(--sp-6)" in css,
+      "B8: the main and hero need a combined 32px top pad on mobile")
+check("border:2px solid var(--line)" in rule(".wf-manual li") and
+      "border:2px dashed var(--control)" in rule(".board-tag"),
+      "B9: use solid step cards and keep the Illustrative badge dashed")
+check(media(640, ".stage.wf-loop", ("padding:0", "border:0"), "max"),
+      "B10: remove the workflow loop middle frame on mobile")
+
+for locale in ("", "ko"):
+    guide = (dist / locale / "cc-orch/guide/index.html").read_text()
+    overview = (dist / locale / "cc-orch/index.html").read_text()
+    doc = (dist / locale / "cc-doc/index.html").read_text()
+    for section_id in ("compare", "costs"):
+        section = re.search(rf'<section\b[^>]*id="{section_id}"[^>]*>(.*?)</section>', guide, re.S)[1]
+        check('class="cmp gd-pair"' in section and section.count('class="cmp-card') == 2,
+              f"B1/B2: {locale}/{section_id} must use the shared grid and keep both cards")
+    for html, section_id in ((guide, "files"), (doc, "guard"), (doc, "formats")):
+        section = re.search(rf'<section\b[^>]*id="{section_id}"[^>]*>(.*?)</section>', html, re.S)[1]
+        check('<h3 class="gd-sub-title">' in section, f"B3: {locale}/{section_id} must retain the step heading")
+    for html in (guide, doc):
+        toc = re.search(r'<nav\b[^>]*class="gd-toc"[^>]*>.*?</nav>', html, re.S)[0]
+        check(toc.count('<li>') == 5, f"B5: {locale} hero TOCs must keep all five links")
+    check(bool(re.search(r'<div\b[^>]*class="pk-scroll-region[^>]*role="region"[^>]*tabindex="0"[^>]*>\s*'
+                         r'<table\b[^>]*id="tbl-routing"', overview)),
+          f"B6: {locale} routing table needs a keyboard-accessible horizontal scroll region")
+
+if problems:
+    sys.exit("\n".join(problems))
+PY_LAYOUT
+then
+  ok "b0c landing layout, single figure frames, and gate regressions B1–B10"
+else
+  bad "b0c landing or figure layout regressed"
+fi
+
+if python3 - "$W/dist$n" <<'PY_NOTES'
+import re
+import sys
+from pathlib import Path
+
+dist = Path(sys.argv[1])
+routes = ("cc-orch", "cc-orch/workflow", "cc-orch/guide", "cc-doc")
+for lang in ("", "ko"):
+    for route in routes:
+        page = dist / lang / route / "index.html"
+        html = page.read_text()
+        notes = re.findall(r'<([a-z]+)\b[^>]*class="[^"]*\bcallout\b[^"]*"', html)
+        assert notes == ["p"], (page, notes)
+        assert re.search(r'<p class="callout[^"]*"><svg\b[^>]*aria-hidden="true"[^>]*>'
+                         r'<use href="#i-info"></use></svg><span>[^<]+</span></p>', html), page
+        assert not re.search(r'<h[1-6]\b[^>]*id="pk-callout-heading-', html), page
+PY_NOTES
+then
+  ok "b0d all eight callouts render as paragraph notes"
+else
+  bad "b0d a callout entered the heading outline"
+fi
+
+js_source_bytes=$(cat "$R/src/js/"{language,viz,loop}.js | wc -c)
+if [ "$(wc -c < "$W/dist$n/assets/site.css")" -lt "$(( $(wc -c < "$R/src/css/site.css") * 9 / 10 ))" ] &&
+   [ "$(wc -c < "$W/dist$n/assets/site.js")" -lt "$(( js_source_bytes * 9 / 10 ))" ]; then
+  ok "b0e published CSS and JS are each at least 10 percent smaller"
+else
+  bad "b0e the published site assets were not minified"
+fi
 
 fresh; json content/en.json 'j.meta.langName = "{{f:toString}}"'
 run 1 "b1 {{f:toString}} is an unknown facts path" "unknown facts path: {{f:toString}}" --out "$W/dist$n"
@@ -47,11 +339,11 @@ run 1 "b1 {{f:toString}} is an unknown facts path" "unknown facts path: {{f:toSt
 fresh; json content/en.json 'j.meta.langName = "{{f:codex.constructor}}"'
 run 1 "b2 {{f:codex.constructor}} is an unknown facts path" "unknown facts path" --out "$W/dist$n"
 
-fresh; tpl '{{constructor}}'
-run 1 "b3 {{constructor}} is an unknown build variable" "unknown build variable {{constructor}}" --out "$W/dist$n"
+fresh; tpl '{copy.urls.constructor}'
+run 1 "b3 urls.constructor is an unknown build variable" "unknown build variable {{constructor}}" --out "$W/dist$n"
 
-fresh; tpl '{{#if toString}}x{{/if}}'
-run 1 "b4 {{#if toString}} is a missing content key" "missing content key toString" --out "$W/dist$n"
+fresh; tpl "{t('toString')}"
+run 1 "b4 t(toString) is a missing content key" "missing content key toString" --out "$W/dist$n"
 
 fresh; json content/en.json 'j.toString = "x"'
 run 1 "b5 an en-only toString key is present in en only" "toString: present in en only" --out "$W/dist$n"
@@ -60,10 +352,192 @@ fresh
 run 1 "b6 constructor is an unknown argument" "unknown argument: constructor" constructor "$W/dist$n"
 
 # a built output, then a shared copy with an extra top-level key in both languages: the build fails and the output stays
+backup_owner() {
+  node -p 'require("node:crypto").createHash("sha256").update(process.argv[1]).digest("hex")' "$1"
+}
 fresh; run 0 "b7a unmodified copy builds into the output" "build: OK" --out "$W/dist$n"
+cp -R "$W/dist$n" "$W/before"
 json content/site.en.json 'j.extra = "x"'; json content/site.ko.json 'j.extra = "x"'
+# Simulate a process stopping between the two publication renames.
+backup_owner "$W/dist$n" > "$W/dist$n/.cc-site-previous-owner"
+mv "$W/dist$n" "$W/.dist$n.cc-site-previous"
 run 1 "b7 an extra top-level key in content/site.*.json fails the build" "top-level keys other than site, _claims, _nonclaims: extra" --out "$W/dist$n"
-if [ -f "$W/dist$n/index.html" ] && [ -f "$W/dist$n/.cc-site-build" ]; then ok "b7b the earlier output is kept"; else bad "b7b the earlier output is gone"; fi
+if diff -qr "$W/before" "$W/dist$n" && [ ! -e "$W/.dist$n.cc-site-previous" ]; then
+  ok "b7b the earlier output is restored byte for byte before the failed build"
+else
+  bad "b7b the earlier output was lost or altered"
+fi
+
+fresh
+out="$W/dist$n"
+previous="$W/.dist$n.cc-site-previous"
+run 0 "b7c the backup-shaped path can be a separate build output" "build: OK" --out "$previous"
+cp -R "$W/before" "$out"
+cp -R "$previous" "$W/foreign-before"
+run 1 "b7d an unrelated marked build in the backup path is refused" "is not an owned backup for this output" --out "$out"
+[ -e "$previous" ] || cp -R "$W/foreign-before" "$previous"
+backup_owner "$previous" > "$previous/.cc-site-previous-owner"
+cp "$previous/.cc-site-previous-owner" "$W/foreign-before/"
+run 1 "b7e a backup claiming the wrong target is refused" "is not an owned backup for this output" --out "$out"
+if diff -qr "$W/before" "$out" && diff -qr "$W/foreign-before" "$previous"; then
+  ok "b7f both outputs are byte-identical after refusal"
+else
+  bad "b7f refusal changed an existing output"
+fi
+[ -e "$previous" ] || cp -R "$W/foreign-before" "$previous"
+backup_owner "$out" > "$previous/.cc-site-previous-owner"
+mv "$previous/.cc-site-build" "$W/foreign-marker"
+run 1 "b7g the owner record alone does not authorize cleanup" "is not an owned backup for this output" --out "$out"
+mv "$W/foreign-marker" "$previous/.cc-site-build"
+backup_owner "$out" > "$out/.cc-site-previous-owner"
+run 0 "b7h retry clears an interrupted owner's record and a verified saved tree" "build: OK" --out "$out"
+if [ ! -e "$previous" ] && diff -qr "$W/before" "$out"; then
+  ok "b7i retry leaves only the complete output"
+else
+  bad "b7i retry left stale publication state"
+fi
+backup_owner "$previous" > "$out/.cc-site-previous-owner"
+run 1 "b7j a foreign owner record in the destination aborts" "invalid backup owner record" --out "$out"
+if cmp -s <(backup_owner "$previous") "$out/.cc-site-previous-owner"; then
+  ok "b7k the foreign record was preserved"
+else
+  bad "b7k the foreign record was changed"
+fi
+rm "$out/.cc-site-previous-owner"
+
+cat > "$W/swap.mjs" <<'JS_SWAP'
+import fs from 'node:fs';
+const rename = fs.renameSync;
+fs.renameSync = (from, to) => {
+  const out = process.env.TEST_OUTPUT;
+  if ((process.env.TEST_FAILURE === 'aside' && from === out) ||
+      (process.env.TEST_FAILURE === 'install' && to === out && from.includes('.tmp-'))) {
+    throw Error(`forced ${process.env.TEST_FAILURE} rename failure`);
+  }
+  return rename(from, to);
+};
+JS_SWAP
+for phase in aside install; do
+  TEST_OUTPUT="$out" TEST_FAILURE="$phase" NODE_OPTIONS="--import=$W/swap.mjs" \
+    run 1 "b7l $phase rename failure aborts" "forced $phase rename failure" --out "$out"
+  if [ ! -e "$previous" ] && diff -qr "$W/before" "$out"; then
+    ok "b7m $phase rename failure preserves output byte for byte"
+  else
+    bad "b7m $phase rename failure changed the output"
+  fi
+done
+
+fresh
+json content/en.json 'j.unused = "x"'; json content/ko.json 'j.unused = "x"'
+run 1 "b8 unused copy key" "copy keys the template never uses: unused" --out "$W/dist$n"
+
+fresh
+tpl '<img src=" &#9;//example.invalid/probe.svg " alt="">'
+run 1 "b9 protocol-relative URL remains after rewrite" "root-relative URL remains: //example.invalid/probe.svg" --out "$W/dist$n"
+if [ ! -e "$W/dist$n" ]; then ok "b9b URL failure publishes no output"; else bad "b9b output was published"; fi
+
+fresh
+tpl "<div id='how'></div>"
+run 1 "b9c an added duplicate anchor fails the build" "duplicate id: how" --out "$W/dist$n"
+
+fresh
+printf 'export const probe = 1;\n' > "$R/src/static/probe.js"
+printf 'import "/probe.js"; export { probe } from "/probe.js"; import("/probe.js");\n' > "$R/src/static/module.mjs"
+tpl '<img id="space-src" src=" &#9;/favicon.svg " alt=""><script is:inline type="module">import "/cc-orch/probe.js";</script>'
+run 0 "b9d root-relative module references and whitespace-prefixed attributes can be rewritten" "build: OK" --out "$W/dist$n"
+if python3 - "$W/dist$n" <<'PY_ASSETS'
+from pathlib import Path
+import re
+import sys
+dist = Path(sys.argv[1])
+assert (dist / 'module.mjs').read_text().count('"./probe.js"') == 3, 'external module needs dot-prefixed imports and reexports'
+for locale, prefix in (('', '../'), ('ko', '../../')):
+    html = (dist / locale / 'cc-orch/index.html').read_text()
+    assert re.search(r'id="space-src" src="' + re.escape(prefix) + r'favicon\.svg"', html), locale
+    href = './probe.js' if not locale else '../../cc-orch/probe.js'
+    assert f'import"{href}"' in html or f'import "{href}"' in html, locale
+PY_ASSETS
+then ok "b9e external and inline modules retain valid relative specifiers and padded attributes rewrite"
+else bad "b9e emitted a bare module specifier or padded root URL"; fi
+
+printf 'import "probe.js";\n' > "$R/src/static/module.mjs"
+run 1 "b9f reject a bare file specifier in emitted JS" "bare module specifier: probe.js" --out "$W/bare-js"
+printf 'import "./probe.js";\n' > "$R/src/static/module.mjs"
+tpl '<script is:inline type="module">import("assets/probe.js");</script>'
+run 1 "b9g reject a bare relative-looking specifier in an inline module" "bare module specifier: assets/probe.js" --out "$W/bare-inline"
+if [ ! -e "$W/bare-js" ] && [ ! -e "$W/bare-inline" ]; then
+  ok "b9h validation failures publish no output"
+else
+  bad "b9h validation published invalid output"
+fi
+
+fresh
+tpl '<a data-pk="lang-link" href="#main">Duplicate</a>'
+run 1 "b9i a second language link aborts the shell rewrite" "expected one kit language link" --out "$W/dist$n"
+
+fresh
+printf 'import(`/a/${x}.js`);\n' > "$R/src/static/module.mjs"
+run 1 "b9j a root-relative import template is rejected" 'module.mjs: root-relative dynamic import built at runtime: `/a/${x}.js`' --out "$W/template"
+printf 'import("/a-" + x + ".js");\n' > "$R/src/static/module.mjs"
+run 1 "b9k a concatenated root-relative import is rejected" 'module.mjs: root-relative dynamic import built at runtime: "/a-" + x + ".js"' --out "$W/concatenation"
+if [ ! -e "$W/template" ] && [ ! -e "$W/concatenation" ]; then
+  ok "b9l rejected dynamic imports publish no output"
+else
+  bad "b9l rejected dynamic imports published output"
+fi
+
+printf 'import("./a-" + x + ".js");\nimport(name);\nimport("https://example.invalid/" + name);\n' > "$R/src/static/module.mjs"
+run 0 "b9m relative, variable, and absolute URL dynamic imports still build" "build: OK" --out "$W/dist$n"
+if cmp -s "$R/src/static/module.mjs" "$W/dist$n/module.mjs"; then
+  ok "b9n accepted dynamic imports are preserved byte for byte"
+else
+  bad "b9n accepted dynamic imports changed"
+fi
+
+fresh
+out="$W/dist with spaces"
+(cd "$R" && env -u SITE_URL node scripts/build.mjs --out "$out") >"$W/concurrent1" 2>&1 & one=$!
+(cd "$R" && env -u SITE_URL node scripts/build.mjs --out "$out") >"$W/concurrent2" 2>&1 & two=$!
+wait "$one"; first=$?
+wait "$two"; second=$?
+if [ "$first" = 0 ] && [ "$second" = 0 ]; then
+  ok "b10 two builds publish to the same output"
+  run 0 "b10b concurrent output matches a third build" "compare: PASS" --compare "$out"
+  # Verify lock coverage on each read of the destination without relying on race timing.
+  cat > "$W/guard.mjs" <<'JS_GUARD'
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+const out = process.env.TEST_OUTPUT;
+const lock = path.join(path.dirname(out), `.${path.basename(out)}.cc-site-lock`);
+for (const name of ['realpathSync', 'lstatSync', 'readdirSync']) {
+  const original = fs[name];
+  fs[name] = Object.assign((file, ...args) => {
+    if (file === out && spawnSync('flock', ['--exclusive', '--nonblock', lock, 'true']).status !== 1) {
+      throw new Error(`output guard read without the publication lock: ${name}`);
+    }
+    return original(file, ...args);
+  }, original);
+}
+JS_GUARD
+  TEST_OUTPUT="$out" NODE_OPTIONS="--import=$W/guard.mjs" \
+    run 0 "b10c the publication lock covers every destination guard read" "build: OK" --out "$out"
+  printf 'x' | dd of="$out/index.html" bs=1 seek=0 count=1 conv=notrunc status=none
+  run 1 "b11 --compare catches one changed byte" "different: index.html" --compare "$out"
+else
+  bad "b10 first concurrent build, exit $first" "$W/concurrent1"
+  bad "b10 second concurrent build, exit $second" "$W/concurrent2"
+fi
+
+fresh
+cp -a "$W/dist1" "$W/minify-before"
+printf '\nconst invalidJavaScript = ;\n' >>"$R/src/js/language.js"
+run 1 "b12 a minifier error preserves the previous output" "Transform failed" --out "$W/dist1"
+if diff -qr "$W/minify-before" "$W/dist1"; then
+  ok "b12b the previous output still matches byte for byte"
+else
+  bad "b12b the previous output changed after a minifier error"
+fi
 
 echo "# build tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

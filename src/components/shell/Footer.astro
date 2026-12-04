@@ -1,0 +1,38 @@
+---
+import SiteMap from '../SiteMap.astro'
+import type { PageCopy } from '../../lib/copy'
+interface Props { copy: PageCopy }
+const { a, t, u, v, items, page, nav, urls } = Astro.props.copy
+const current = (here: boolean) => here ? 'page' as const : undefined
+const groups = [
+  { label: a('meta.brand'), href: urls.siteHref, current: current(nav.isProject) },
+  { label: a('site.orch'), items: [
+    { href: urls.orchHref, label: a('site.orchPages.0'), ariaLabel: a('site.orchOverviewLabel'), current: current(nav.isOverview) },
+    { href: urls.workflowHref, label: a('site.orchPages.1'), current: current(nav.isWorkflow) },
+    { href: urls.guideHref, label: a('site.orchPages.2'), current: current(nav.isGuide) },
+  ] },
+  { label: a('site.doc'), items: [
+    { href: urls.docHref, label: a('site.docPages.0'), ariaLabel: a('site.docOverviewLabel'), current: current(nav.isDoc) },
+  ] },
+]
+---
+<div class="site-foot">
+  <SiteMap class="sn-foot" label={a('site.footLabel')} {groups} />
+  <div class="foot-grid">
+    <div class="foot-main">
+      <a class="brand" href={urls.siteHref} aria-label={a('site.homeLabel')}><svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><circle class="bm-a" cx="9" cy="12" r="6.5"/><circle class="bm-b" cx="15" cy="12" r="6.5"/></svg><span set:html={t('meta.brand')}></span></a>
+      <p set:html={t('footer.facts')}></p>
+      {page === 'workflow' && <p set:html={t('footer.workflow')}></p>}
+      <p set:html={t('footer.privacy')}></p>
+      {v('footer.fontCredit') && <p class="foot-credit">
+        {v('footer.fontLink') ? <a href={u('footer.fontLink')} set:html={t('footer.fontCredit')}></a> : <Fragment set:html={t('footer.fontCredit')} />}
+      </p>}
+    </div>
+    <div class="foot-side">
+      <h2 class="foot-title" set:html={t('footer.linksTitle')}></h2>
+      <ul class="foot-links">
+        {items('footer.links').map(key => <li><a href={u(key + '.href')} set:html={t(key + '.text')}></a></li>)}
+      </ul>
+    </div>
+  </div>
+</div>

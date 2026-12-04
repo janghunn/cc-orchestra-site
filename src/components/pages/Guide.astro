@@ -1,0 +1,188 @@
+---
+import GuideSprite from '../figures/GuideSprite.astro'
+import PageShell from '../shell/PageShell.astro'
+import { pageCopy } from '../../lib/copy'
+import ScrollRegion from '../ScrollRegion.astro'
+import Card from '../Card.astro'
+const { lang } = Astro.props
+const copy = pageCopy('guide', lang)
+const { t, a, cap, v, items, urls } = copy
+---
+<PageShell {copy} toc={["why", "roles", "files", "compare", "choose"]}>
+  <GuideSprite />
+  <!-- 1. hero, with an "On this page" list (the top-bar links are hidden on phones) -->
+  <section class="hero" id="hero" aria-labelledby="hero-title">
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <p class="eyebrow"><Fragment set:html={t('hero.eyebrow')} /></p>
+        <h1 id="hero-title"><Fragment set:html={t('hero.h1')} /></h1>
+        <p class="lede"><Fragment set:html={t('hero.lede')} /></p>
+        <div class="btn-row hero-cta">
+          <a class="btn btn-primary" href="#why"><Fragment set:html={t('hero.ctaPrimary')} /><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          <a class="btn btn-secondary" href={urls.homeHref}><Fragment set:html={t('hero.ctaSecondary')} /></a>
+        </div>
+      </div>
+      <nav class="gd-toc" aria-labelledby="toc-title">
+        <h2 class="gd-toc-title" id="toc-title"><Fragment set:html={t('hero.tocTitle')} /></h2>
+        <ol>
+          <li><a href="#why"><Fragment set:html={t('meta.nav.0')} /></a></li>
+          <li><a href="#roles"><Fragment set:html={t('meta.nav.1')} /></a></li>
+          <li><a href="#files"><Fragment set:html={t('meta.nav.2')} /></a></li>
+          <li><a href="#compare"><Fragment set:html={t('meta.nav.3')} /></a></li>
+          <li><a href="#choose"><Fragment set:html={t('meta.nav.4')} /></a></li>
+        </ol>
+      </nav>
+    </div>
+  </section>
+
+  <!-- 2. do I need it? -->
+  <section class="section" id="why" aria-labelledby="why-title">
+    <div class="card">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">01</span><span class="kicker-sep"> · </span><Fragment set:html={t('why.kicker')} /></p>
+        <h2 id="why-title"><Fragment set:html={t('why.h2')} /></h2>
+        <p class="sub"><Fragment set:html={t('why.p')} /></p>
+      </div>
+      <ul class="wf-tiles">
+        {items('why.cards').map((itemPath, index) => <Fragment><li class="wf-tile rv" style={'--i:' + index}>
+          <Card title={a(itemPath + '.title')}>
+            <span slot="icon" class="wf-tile-ico" aria-hidden="true"><svg class="ico"><use href={'#i-' + v(itemPath + '.icon')}/></svg></span>
+            <p><Fragment set:html={t(itemPath + '.text')} /></p>
+          </Card>
+        </li>
+        </Fragment>)}
+      </ul>
+    </div>
+  </section>
+
+  <!-- 3. roles: where each agent's role comes from -->
+  <section class="section" id="roles" aria-labelledby="roles-title">
+    <div class="card">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">02</span><span class="kicker-sep"> · </span><Fragment set:html={t('roles.kicker')} /></p>
+        <h2 id="roles-title"><Fragment set:html={t('roles.h2')} /></h2>
+        <p class="sub"><Fragment set:html={t('roles.p')} /></p>
+      </div>
+      <ol class="wf-manual gd-steps">
+        {items('roles.steps').map((itemPath, index) => <Fragment><li class="rv" style={'--i:' + index}><span class="gd-step-n" aria-hidden="true">{(index + 1)}</span><h3><Fragment set:html={t(itemPath + '.title')} /></h3><p><Fragment set:html={t(itemPath + '.text')} /></p></li>
+        </Fragment>)}
+      </ol>
+      <p class="callout gd-note"><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg><span><Fragment set:html={t('roles.hooks')} /></span></p>
+    </div>
+  </section>
+
+  <!-- 4. files: rules and state -->
+  <section class="section" id="files" aria-labelledby="files-title">
+    <div class="card">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">03</span><span class="kicker-sep"> · </span><Fragment set:html={t('files.kicker')} /></p>
+        <h2 id="files-title"><Fragment set:html={t('files.h2')} /></h2>
+        <p class="sub"><Fragment set:html={t('files.p')} /></p>
+      </div>
+      <ul class="wf-tiles">
+        {items('files.cards').map((itemPath, index) => <Fragment><li class="wf-tile rv" style={'--i:' + index}>
+          <Card title={a(itemPath + '.title')}>
+            <span slot="icon" class="wf-tile-ico" aria-hidden="true"><svg class="ico"><use href={'#i-' + v(itemPath + '.icon')}/></svg></span>
+            <p><Fragment set:html={t(itemPath + '.text')} /></p>
+          </Card>
+        </li>
+        </Fragment>)}
+      </ul>
+      <h3 class="gd-sub-title"><Fragment set:html={t('files.biasTitle')} /></h3>
+      <p class="gd-sub-p"><Fragment set:html={t('files.biasP')} /></p>
+      <ul class="wf-tips gd-tips">
+        {items('files.bias').map((itemPath, index) => <Fragment><li class="rv" style={'--i:' + index}><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span><Fragment set:html={t(itemPath)} /></span></li>
+        </Fragment>)}
+      </ul>
+    </div>
+  </section>
+
+  <!-- 5. compared with the editor extensions alone: Table 1 -->
+  <section class="section" id="compare" aria-labelledby="compare-title">
+    <div class="card">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">04</span><span class="kicker-sep"> · </span><Fragment set:html={t('compare.kicker')} /></p>
+        <h2 id="compare-title"><Fragment set:html={t('compare.h2')} /></h2>
+        <p class="sub"><Fragment set:html={t('compare.p')} /></p>
+      </div>
+      <ScrollRegion label={a('compare.tableCaption')}>
+        <table class="tbl" id="tbl-compare">
+          <caption><Fragment set:html={cap('compare.tableCaption')} /></caption>
+          <thead><tr>{items('compare.cols').map((itemPath, index) => <Fragment><th scope="col"><Fragment set:html={t(itemPath)} /></th></Fragment>)}</tr></thead>
+          <tbody>
+            {items('compare.rows').map((itemPath, index) => <Fragment><tr><th scope="row"><Fragment set:html={t(itemPath + '.label')} /></th><td><Fragment set:html={t(itemPath + '.ext')} /></td><td><Fragment set:html={t(itemPath + '.orch')} /></td></tr>
+            </Fragment>)}
+          </tbody>
+        </table>
+        </ScrollRegion>
+      <div class="cmp gd-pair">
+        <div class="cmp-card">
+          <h3><Fragment set:html={t('compare.betterTitle')} /></h3>
+          <ul class="cmp-list">
+            {items('compare.better').map((itemPath, index) => <Fragment><li><Fragment set:html={t(itemPath)} /></li>
+            </Fragment>)}
+          </ul>
+        </div>
+        <div class="cmp-card">
+          <h3><Fragment set:html={t('compare.issuesTitle')} /></h3>
+          <ul class="cmp-list">
+            {items('compare.issues').map((itemPath, index) => <Fragment><li><Fragment set:html={t(itemPath)} /></li>
+            </Fragment>)}
+          </ul>
+        </div>
+      </div>
+      <p class="gd-closing"><Fragment set:html={t('compare.closing')} /></p>
+    </div>
+  </section>
+
+  <!-- 6. trade-offs -->
+  <section class="section" id="costs" aria-labelledby="costs-title">
+    <div class="card">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">05</span><span class="kicker-sep"> · </span><Fragment set:html={t('costs.kicker')} /></p>
+        <h2 id="costs-title"><Fragment set:html={t('costs.h2')} /></h2>
+      </div>
+      <div class="cmp gd-pair">
+        <div class="cmp-card is-duo">
+          <h3><Fragment set:html={t('costs.prosTitle')} /></h3>
+          <ul class="cmp-list">
+            {items('costs.pros').map((itemPath, index) => <Fragment><li><Fragment set:html={t(itemPath)} /></li>
+            </Fragment>)}
+          </ul>
+        </div>
+        <div class="cmp-card">
+          <h3><Fragment set:html={t('costs.consTitle')} /></h3>
+          <ul class="cmp-list">
+            {items('costs.cons').map((itemPath, index) => <Fragment><li><Fragment set:html={t(itemPath)} /></li>
+            </Fragment>)}
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. which to use: Table 2 -->
+  <section class="section" id="choose" aria-labelledby="choose-title">
+    <div class="card">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">06</span><span class="kicker-sep"> · </span><Fragment set:html={t('choose.kicker')} /></p>
+        <h2 id="choose-title"><Fragment set:html={t('choose.h2')} /></h2>
+      </div>
+      <ScrollRegion label={a('choose.tableCaption')}>
+        <table class="tbl" id="tbl-choose">
+          <caption><Fragment set:html={cap('choose.tableCaption')} /></caption>
+          <thead><tr>{items('choose.cols').map((itemPath, index) => <Fragment><th scope="col"><Fragment set:html={t(itemPath)} /></th></Fragment>)}</tr></thead>
+          <tbody>
+            {items('choose.rows').map((itemPath, index) => <Fragment><tr><th scope="row"><Fragment set:html={t(itemPath + '.situation')} /></th><td><Fragment set:html={t(itemPath + '.use')} /></td></tr>
+            </Fragment>)}
+          </tbody>
+        </table>
+        </ScrollRegion>
+      <div class="btn-row gd-cta">
+        <a class="btn btn-primary" href={urls.homeHref}><Fragment set:html={t('choose.ctaHome')} /><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+        <a class="btn btn-secondary" href="../workflow/"><Fragment set:html={t('choose.ctaResearch')} /></a>
+      </div>
+    </div>
+  </section>
+</div>
+</PageShell>

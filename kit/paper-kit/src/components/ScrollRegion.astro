@@ -1,0 +1,14 @@
+---
+type Props = { label: string, labelledby?: never } | { label?: never, labelledby: string }
+const { label, labelledby } = Astro.props
+const name = label ?? labelledby
+if (typeof name !== 'string' || !name.trim() || (label !== undefined && labelledby !== undefined)) {
+  throw new Error('ScrollRegion requires a label or labelledby')
+}
+---
+<div class="pk-scroll-region" role="region" tabindex="0" aria-label={label} aria-labelledby={labelledby}>
+  <slot />
+</div>
+<style>
+  .pk-scroll-region { min-width: 0; max-width: 100%; overflow-x: auto; }
+</style>

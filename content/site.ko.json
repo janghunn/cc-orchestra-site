@@ -1,5 +1,9 @@
 {
   "site": {
+    "brand": "cc-orchestra",
+    "skip": "본문으로 건너뛰기",
+    "theme": "어두운 테마",
+    "fontLicences": "글꼴 라이선스",
     "homeLabel": "cc-orchestra 홈",
     "edsLabel": "두 가지 판",
     "orch": "cc-orch",

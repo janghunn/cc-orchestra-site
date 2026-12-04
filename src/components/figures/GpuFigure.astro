@@ -1,0 +1,74 @@
+---
+import FigureFrame from '../FigureFrame.astro'
+import ScrollRegion from '../ScrollRegion.astro'
+const { copy } = Astro.props
+const { t, a, cap, items } = copy
+---
+<div class="figure wf-fig rv">
+  <FigureFrame id="fig-gpu">
+    <div class="wf-panel">
+      <h3 class="wf-panel-title"><Fragment set:html={t('flows.gpu.title')} /></h3>
+      <div class="wf-lanes">
+        <div class="wf-lane">
+          <h4 class="wf-lane-title"><Fragment set:html={t('flows.gpu.sharedTitle')} /></h4>
+          <ol class="wf-steps wf-steps-4">
+            {items('flows.gpu.shared').map((itemPath, index) => <Fragment><li class="wf-step" style={'--i:' + index}><span class="wf-step-ico" aria-hidden="true"><svg class="ico"><use href={'#i-shared-' + (index + 1)}/></svg></span><span class="wf-step-label"><Fragment set:html={t(itemPath + '.label')} /></span><span class="wf-step-text"><Fragment set:html={t(itemPath + '.text')} /></span></li>
+            </Fragment>)}
+          </ol>
+        </div>
+        <div class="wf-lane">
+          <h4 class="wf-lane-title"><Fragment set:html={t('flows.gpu.remoteTitle')} /></h4>
+          <ol class="wf-steps wf-steps-4">
+            {items('flows.gpu.remote').map((itemPath, index) => <Fragment><li class="wf-step" style={'--i:' + index}><span class="wf-step-ico" aria-hidden="true"><svg class="ico"><use href={'#i-remote-' + (index + 1)}/></svg></span><span class="wf-step-label"><Fragment set:html={t(itemPath + '.label')} /></span><span class="wf-step-text"><Fragment set:html={t(itemPath + '.text')} /></span></li>
+            </Fragment>)}
+          </ol>
+        </div>
+      </div>
+      <div class="wf-board" aria-hidden="true">
+        <div class="wf-sub-head">
+          <h4><Fragment set:html={t('flows.gpu.boardTitle')} /></h4>
+          <span class="wf-ill"><Fragment set:html={t('meta.illustrative')} /></span>
+        </div>
+        <div class="wf-gpu-row">
+          <span class="wf-gpu-name"><svg class="ico"><use href="#i-gpu"/></svg><Fragment set:html={t('flows.gpu.rows.0.0')} /></span>
+          <span class="wf-gpu-track">
+            <span class="wf-hold" style="--span:2 / 5"><svg class="ico"><use href="#i-lock"/></svg><b><Fragment set:html={t('flows.gpu.rows.0.1')} /></b><span class="wf-hold-time"><Fragment set:html={t('flows.gpu.rows.0.2')} /> – <Fragment set:html={t('flows.gpu.rows.0.3')} /></span><span class="wf-hold-state"><Fragment set:html={t('flows.gpu.rows.0.4')} /></span></span>
+          </span>
+        </div>
+        <div class="wf-gpu-row">
+          <span class="wf-gpu-name"><svg class="ico"><use href="#i-gpu"/></svg><Fragment set:html={t('flows.gpu.rows.1.0')} /></span>
+          <span class="wf-gpu-track">
+            <span class="wf-hold" style="--span:3 / 8"><svg class="ico"><use href="#i-lock"/></svg><b><Fragment set:html={t('flows.gpu.rows.1.1')} /></b><span class="wf-hold-time"><Fragment set:html={t('flows.gpu.rows.1.2')} /> – <Fragment set:html={t('flows.gpu.rows.1.3')} /></span><span class="wf-hold-state"><Fragment set:html={t('flows.gpu.rows.1.4')} /></span></span>
+            <span class="wf-hold is-wait" style="--span:8 / 11"><svg class="ico"><use href="#i-unlock"/></svg><b><Fragment set:html={t('flows.gpu.rows.2.1')} /></b><span class="wf-hold-time"><Fragment set:html={t('flows.gpu.rows.2.2')} /> – <Fragment set:html={t('flows.gpu.rows.2.3')} /></span><span class="wf-hold-state"><Fragment set:html={t('flows.gpu.rows.2.4')} /></span></span>
+          </span>
+        </div>
+      </div>
+    </div>
+    <Fragment slot="caption"><Fragment set:html={cap('flows.gpu.caption')} /></Fragment>
+    <Fragment slot="twin">
+      <details class="twin" data-twin>
+        <summary><Fragment set:html={t('meta.textTwin')} /></summary>
+        <h3><Fragment set:html={t('flows.gpu.sharedTitle')} /></h3>
+        <ol>
+          {items('flows.gpu.shared').map((itemPath, index) => <Fragment><li><strong><Fragment set:html={t(itemPath + '.label')} /></strong> — <Fragment set:html={t(itemPath + '.text')} /></li>
+          </Fragment>)}
+        </ol>
+        <h3><Fragment set:html={t('flows.gpu.remoteTitle')} /></h3>
+        <ol>
+          {items('flows.gpu.remote').map((itemPath, index) => <Fragment><li><strong><Fragment set:html={t(itemPath + '.label')} /></strong> — <Fragment set:html={t(itemPath + '.text')} /></li>
+          </Fragment>)}
+        </ol>
+        <ScrollRegion label={a('flows.gpu.tableCaption')}>
+          <table class="tbl tbl-twin" id="tbl-gpu">
+            <caption><Fragment set:html={t('flows.gpu.tableCaption')} /></caption>
+            <thead><tr>{items('flows.gpu.cols').map((itemPath, index) => <Fragment><th scope="col"><Fragment set:html={t(itemPath)} /></th></Fragment>)}</tr></thead>
+            <tbody>
+              {items('flows.gpu.rows').map((itemPath, index) => <Fragment><tr><th scope="row"><Fragment set:html={t(itemPath + '.0')} /></th><td><Fragment set:html={t(itemPath + '.1')} /></td><td><Fragment set:html={t(itemPath + '.2')} /></td><td><Fragment set:html={t(itemPath + '.3')} /></td><td><Fragment set:html={t(itemPath + '.4')} /></td></tr>
+              </Fragment>)}
+            </tbody>
+          </table>
+          </ScrollRegion>
+      </details>
+    </Fragment>
+  </FigureFrame>
+</div>

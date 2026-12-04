@@ -1,0 +1,96 @@
+---
+import ProjectSprite from '../figures/ProjectSprite.astro'
+import PageShell from '../shell/PageShell.astro'
+import { pageCopy } from '../../lib/copy'
+import ScrollRegion from '../ScrollRegion.astro'
+import Card from '../Card.astro'
+const { lang } = Astro.props
+const copy = pageCopy('project', lang)
+const { t, a, cap, items, urls } = copy
+---
+<PageShell {copy}>
+  <ProjectSprite />
+  <!-- 1. hero: the project and its two editions, one button each -->
+  <section class="hero" id="hero" aria-labelledby="hero-title">
+    <div class="hero-copy pj-hero">
+      <p class="eyebrow"><Fragment set:html={t('hero.eyebrow')} /></p>
+      <h1 id="hero-title"><Fragment set:html={t('hero.h1')} /></h1>
+      <p class="lede"><Fragment set:html={t('hero.lede')} /></p>
+      <div class="btn-row hero-cta">
+        <a class="btn btn-primary" href={urls.orchHref}><Fragment set:html={t('hero.ctaOrch')} /><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+        <a class="btn btn-primary" href={urls.docHref}><Fragment set:html={t('hero.ctaDoc')} /><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. which edition fits: two cards of the same shape -->
+  <section class="section" id="editions" aria-labelledby="editions-title">
+    <div class="section-head rv">
+      <p class="kicker"><span class="disc">01</span><span class="kicker-sep"> · </span><Fragment set:html={t('editions.kicker')} /></p>
+      <h2 id="editions-title"><Fragment set:html={t('editions.h2')} /></h2>
+      <p class="sub"><Fragment set:html={t('editions.p')} /></p>
+    </div>
+    <div class="pj-eds">
+      <div class="pj-ed rv">
+        <Card title={a('editions.cards.0.name')} headingId="pj-ed-orch">
+          <p class="tag" slot="icon"><Fragment set:html={t('editions.cards.0.tag')} /></p>
+          <p class="pj-ed-title"><Fragment set:html={t('editions.cards.0.title')} /></p>
+          <p class="pj-ed-text"><Fragment set:html={t('editions.cards.0.text')} /></p>
+          <h4 class="pj-ed-sub"><Fragment set:html={t('editions.fitsTitle')} /></h4>
+          <ul class="pj-fits">
+            {items('editions.cards.0.fits').map((itemPath, index) => <Fragment><li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span><Fragment set:html={t(itemPath)} /></span></li>
+            </Fragment>)}
+          </ul>
+          <h4 class="pj-ed-sub"><Fragment set:html={t('editions.pagesTitle')} /></h4>
+          <ul class="pj-pages">
+            <li><a href={urls.orchHref} aria-label={a('site.orchOverviewLabel')}><Fragment set:html={t('site.orchPages.0')} /></a><span><Fragment set:html={t('editions.cards.0.pages.0.text')} /></span></li>
+            <li><a href={urls.workflowHref}><Fragment set:html={t('site.orchPages.1')} /></a><span><Fragment set:html={t('editions.cards.0.pages.1.text')} /></span></li>
+            <li><a href={urls.guideHref}><Fragment set:html={t('site.orchPages.2')} /></a><span><Fragment set:html={t('editions.cards.0.pages.2.text')} /></span></li>
+          </ul>
+          <div class="btn-row pj-ed-cta">
+            <a class="btn btn-secondary" href={urls.orchHref}><Fragment set:html={t('editions.cards.0.cta')} /><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          </div>
+        </Card>
+      </div>
+      <div class="pj-ed rv">
+        <Card title={a('editions.cards.1.name')} headingId="pj-ed-doc">
+          <p class="tag" slot="icon"><Fragment set:html={t('editions.cards.1.tag')} /></p>
+          <p class="pj-ed-title"><Fragment set:html={t('editions.cards.1.title')} /></p>
+          <p class="pj-ed-text"><Fragment set:html={t('editions.cards.1.text')} /></p>
+          <h4 class="pj-ed-sub"><Fragment set:html={t('editions.fitsTitle')} /></h4>
+          <ul class="pj-fits">
+            {items('editions.cards.1.fits').map((itemPath, index) => <Fragment><li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span><Fragment set:html={t(itemPath)} /></span></li>
+            </Fragment>)}
+          </ul>
+          <h4 class="pj-ed-sub"><Fragment set:html={t('editions.pagesTitle')} /></h4>
+          <ul class="pj-pages">
+            <li><a href={urls.docHref} aria-label={a('site.docOverviewLabel')}><Fragment set:html={t('site.docPages.0')} /></a><span><Fragment set:html={t('editions.cards.1.pages.0.text')} /></span></li>
+          </ul>
+          <div class="btn-row pj-ed-cta">
+            <a class="btn btn-secondary" href={urls.docHref}><Fragment set:html={t('editions.cards.1.cta')} /><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          </div>
+        </Card>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. the two editions side by side: Table 1 -->
+  <section class="section" id="compare" aria-labelledby="compare-title">
+    <div class="card">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">02</span><span class="kicker-sep"> · </span><Fragment set:html={t('compare.kicker')} /></p>
+        <h2 id="compare-title"><Fragment set:html={t('compare.h2')} /></h2>
+      </div>
+      <ScrollRegion label={a('compare.tableCaption')}>
+        <table class="tbl" id="tbl-editions">
+          <caption><Fragment set:html={cap('compare.tableCaption')} /></caption>
+          <thead><tr>{items('compare.cols').map((itemPath, index) => <Fragment><th scope="col"><Fragment set:html={t(itemPath)} /></th></Fragment>)}</tr></thead>
+          <tbody>
+            {items('compare.rows').map((itemPath, index) => <Fragment><tr><th scope="row"><Fragment set:html={t(itemPath + '.label')} /></th><td><Fragment set:html={t(itemPath + '.orch')} /></td><td><Fragment set:html={t(itemPath + '.doc')} /></td></tr>
+            </Fragment>)}
+          </tbody>
+        </table>
+        </ScrollRegion>
+    </div>
+  </section>
+</PageShell>

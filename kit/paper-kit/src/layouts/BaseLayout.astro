@@ -1,0 +1,83 @@
+---
+import '../styles/global.css'
+import fontFaces from '../../../dist/fonts.css?raw'
+import SiteHeader from '../components/SiteHeader.astro'
+import SiteFooter from '../components/SiteFooter.astro'
+import { shellUi, type Lang } from '../lib/ui'
+import { withBase } from '../lib/url'
+
+interface Props {
+  lang: Lang
+  title: string
+  description: string
+  route: '/' | `/${string}/`
+  nav?: { href: string, label: string }[]
+  mainId?: string
+  twin?: string
+  homeHref?: string
+  footerLines?: string[]
+  bodyId?: 'top'
+  alternates?: { en: string, ko: string }
+  koreanFont?: 'css' | 'none'
+  fontNotice?: boolean
+  fontPreload?: boolean
+}
+const { lang, title, description, route, nav = [], mainId = 'content', twin, homeHref, footerLines, bodyId,
+  alternates, koreanFont = 'css', fontNotice, fontPreload = true } = Astro.props
+const ui = shellUi[lang]
+const en = route
+const ko = '/ko' + route
+if (twin !== undefined && (typeof twin !== 'string' || !twin.startsWith('/') || /\/\/|[\s#\\\u0000-\u001f\u007f]/u.test(twin))) {
+  throw new Error('twin must be a root-relative path with an optional query')
+}
+
+function validAlternate(href: unknown) {
+  return typeof href === 'string' && /^https?:\/\/[^/?#]/i.test(href) && href.endsWith('/') &&
+    !/[\s\\\u0000-\u001f\u007f]/u.test(href) && URL.canParse(href)
+}
+if (alternates !== undefined && (!validAlternate(alternates?.en) || !validAlternate(alternates?.ko))) {
+  throw new Error('alternates.en and alternates.ko must be absolute http(s) URLs ending in "/"')
+}
+
+// The generator emits flat @font-face rules. Keep the font stack in the shared theme.
+const fonts = (koreanFont === 'none'
+  ? fontFaces.replaceAll(/@font-face\s*\{[^{}]*font-family:\s*"S-Core Dream"[^{}]*\}/g, '')
+  : fontFaces).replaceAll('../assets/fonts/', withBase('/fonts/'))
+---
+<!doctype html>
+<html lang={lang} data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <slot name="head" />
+    <script is:inline>
+      const requested = new URLSearchParams(location.search).get('theme')
+      let saved
+      try { saved = localStorage.getItem('paper-kit-theme') } catch {}
+      const valid = value => value === 'light' || value === 'dark'
+      document.documentElement.dataset.theme = valid(requested) ? requested : valid(saved) ? saved
+        : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+    </script>
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="alternate" hreflang="en" href={alternates?.en ?? withBase(en)} />
+    <link rel="alternate" hreflang="ko" href={alternates?.ko ?? withBase(ko)} />
+    {fontPreload && <link rel="preload" href={withBase('/fonts/Geist-Variable.woff2')} as="font" type="font/woff2" crossorigin />}
+    <style is:inline set:html={fonts}></style>
+  </head>
+  <body id={bodyId}>
+    <a class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-4 focus:z-20 pk-pill" href={'#' + mainId}>
+      {ui.skip}
+    </a>
+    <SiteHeader {lang} {nav} {homeHref} twin={withBase(twin ?? (lang === 'en' ? ko : en))}>
+      <slot name="header-nav" slot="header-nav" />
+      <slot name="subnav" slot="subnav" />
+    </SiteHeader>
+    <main id={mainId} class="pk-frame space-y-12 pt-8 pb-12 lg:space-y-20 lg:pt-12 lg:pb-20">
+      <slot />
+    </main>
+    <SiteFooter {ui} lines={footerLines} {fontNotice}>
+      <slot name="footer-nav" slot="footer-nav" />
+    </SiteFooter>
+  </body>
+</html>

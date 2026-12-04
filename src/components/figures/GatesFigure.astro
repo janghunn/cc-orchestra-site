@@ -1,0 +1,40 @@
+---
+import FigureFrame from '../FigureFrame.astro'
+import ScrollRegion from '../ScrollRegion.astro'
+const { copy } = Astro.props
+const { t, a, cap, v, items } = copy
+---
+<div class="figure viz-c rv">
+  <FigureFrame id="fig-gates">
+    <div class="vc" data-viz-c>
+      <div class="vc-head" aria-hidden="true">
+        <span class="vc-corner"><Fragment set:html={t('routing.cols.0')} /></span>
+        {items('$gateCols').map((itemPath, index) => <Fragment><span class={'vc-col fam-' + v(itemPath + '.fam')}><Fragment set:html={t(itemPath + '.label')} /></span>
+        </Fragment>)}
+      </div>
+      <div class="vc-body" role="group" aria-label={a('arch.riskLabel')}>
+        {items('$risks').map((itemPath, index) => <Fragment><div class={'vc-row' + (v(itemPath + '.isDefault') ? ' is-sel' : '')} data-row={v(itemPath + '.id')}>
+          <button type="button" class="vc-risk" data-risk={v(itemPath + '.id')} aria-pressed={(v(itemPath + '.isDefault') ? 'true' : 'false')}><span class="rm" data-level={v(itemPath + '.level')} aria-hidden="true"><i></i><i></i><i></i><i></i></span><Fragment set:html={t(itemPath + '.label')} /></button>
+          <span class="vc-cells" aria-hidden="true"><span class="vc-pipe"></span>{items(itemPath + '.cells').map((itemPath2, index2) => <Fragment><span class={'vc-cell fam-' + v(itemPath2 + '.fam') + (v(itemPath2 + '.on') ? ' is-req' : ' is-not')} style={'--i:' + index2}><span class="vc-cname"><Fragment set:html={t(itemPath2 + '.label')} /></span><span class="vc-state">{v(itemPath2 + '.on') ? <Fragment><svg class="ico"><use href="#i-check"/></svg><Fragment set:html={t('gates.required')} /></Fragment> : <Fragment><svg class="ico"><use href="#i-dash"/></svg><Fragment set:html={t('gates.notRun')} /></Fragment>}</span></span></Fragment>)}</span>
+        </div>
+        </Fragment>)}
+      </div>
+    </div>
+    <Fragment slot="caption"><Fragment set:html={cap('gates.caption')} /></Fragment>
+    <Fragment slot="twin">
+      <details class="twin" data-twin-for="fig-gates">
+        <summary><Fragment set:html={t('meta.textTwin')} /></summary>
+        <ScrollRegion label={a('gates.tableCaption')}>
+          <table class="tbl tbl-twin" id="tbl-gates">
+            <caption><Fragment set:html={cap('gates.tableCaption')} /></caption>
+            <thead><tr><th scope="col"><Fragment set:html={t('routing.cols.0')} /></th>{items('gates.cols').map((itemPath, index) => <Fragment><th scope="col"><Fragment set:html={t(itemPath)} /></th></Fragment>)}</tr></thead>
+            <tbody>
+              {items('$risks').map((itemPath, index) => <Fragment><tr><th scope="row"><Fragment set:html={t(itemPath + '.label')} /></th>{items(itemPath + '.cells').map((itemPath2, index2) => <Fragment><td>{v(itemPath2 + '.on') ? <Fragment><Fragment set:html={t('gates.required')} /></Fragment> : <Fragment><Fragment set:html={t('gates.notRun')} /></Fragment>}</td></Fragment>)}</tr>
+              </Fragment>)}
+            </tbody>
+          </table>
+          </ScrollRegion>
+      </details>
+    </Fragment>
+  </FigureFrame>
+</div>

@@ -1,0 +1,14 @@
+---
+interface Props {
+  id: string
+  label?: string
+  chip?: string
+}
+const { id, label, chip } = Astro.props
+---
+<figure {id} aria-label={label} class="pk-card min-w-0 space-y-3 bg-surface p-4">
+  {chip && <span class="inline-block rounded-full bg-compare-subtle px-3 py-1 text-sm font-semibold text-compare-text">{chip}</span>}
+  <slot />
+  <slot name="twin" />
+  {Astro.slots.has('caption') && <figcaption class="text-sm text-text-muted"><slot name="caption" /></figcaption>}
+</figure>

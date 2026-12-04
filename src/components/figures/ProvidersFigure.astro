@@ -1,0 +1,34 @@
+---
+import FigureFrame from '../FigureFrame.astro'
+const { copy } = Astro.props
+const { t, cap, v, items } = copy
+---
+<div class="figure viz-b">
+  <FigureFrame id="fig-providers">
+    <div class="vb rv" data-viz-b>
+      <div class="vb-col fam-a">
+        <h3 class="vb-title"><span class="fam-key fam-a"><Fragment set:html={t('providers.claudeTitle')} /></span></h3>
+        <ul class="vb-list">
+          {items('providers.claude').map((itemPath, index) => <Fragment><li><button type="button" class="vb-item" data-role={v(itemPath + '.role')} aria-pressed="false" style={'--i:' + index}><Fragment set:html={t(itemPath + '.text')} /></button></li>
+          </Fragment>)}
+        </ul>
+      </div>
+      <svg class="vb-band" viewBox={'0 0 100 ' + v('$vb.h')} preserveAspectRatio="none" aria-hidden="true" focusable="false">
+        {items('$vb.links').map((itemPath, index) => <Fragment><path class="vb-link" data-role={v(itemPath + '.role')} d={v(itemPath + '.d')} style={'--i:' + index}/>
+        </Fragment>)}
+      </svg>
+      <div class="vb-col fam-b">
+        <h3 class="vb-title"><span class="fam-key fam-b"><Fragment set:html={t('providers.codexTitle')} /></span></h3>
+        <ul class="vb-list">
+          {items('providers.codex').map((itemPath, index) => <Fragment><li><button type="button" class="vb-item" data-role={v(itemPath + '.role')} aria-pressed="false" style={'--i:' + index}><Fragment set:html={t(itemPath + '.text')} /></button></li>
+          </Fragment>)}
+        </ul>
+      </div>
+    </div>
+    <div class="vb-cross rv">
+      <p class="cross"><span class="cross-art" aria-hidden="true"><span class="fam-dot fam-b"></span><svg class="ico"><use href="#i-arrow"/></svg><span class="fam-dot fam-a"></span></span><span><Fragment set:html={t('providers.crossA')} /></span></p>
+      <p class="cross"><span class="cross-art" aria-hidden="true"><span class="fam-dot fam-a"></span><svg class="ico"><use href="#i-arrow"/></svg><span class="fam-dot fam-b"></span></span><span><Fragment set:html={t('providers.crossB')} /></span></p>
+    </div>
+    <Fragment slot="caption"><Fragment set:html={cap('providers.caption')} /></Fragment>
+  </FigureFrame>
+</div>

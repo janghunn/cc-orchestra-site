@@ -1,10 +1,12 @@
 // Minimal static file server for local QA. Binds 127.0.0.1 on an ephemeral port by default.
-// CLI: node scripts/serve.mjs [DIR] [--port N]   (DIR defaults to $DIST or dist)
+// CLI: node scripts/serve.mjs [DIR] [--port N] [--prefix /PATH/]   (DIR defaults to $DIST or dist)
 // API: const s = await startServer(dir); s.url ('http://127.0.0.1:<port>/'); await s.close();
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withLock } from '../kit/vendor.mjs';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -20,10 +22,22 @@ const TYPES = {
   '.ico': 'image/x-icon',
 };
 
-export function startServer(dir, { port = 0, host = '127.0.0.1' } = {}) {
-  const root = path.resolve(dir);
-  if (!fs.existsSync(path.join(root, 'index.html'))) {
-    return Promise.reject(new Error(`no index.html in ${dir}`));
+export async function startServer(dir, { port = 0, prefix = '/' } = {}) {
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('invalid port');
+  if (!/^\/(?:[A-Za-z0-9_-]+\/)*$/.test(prefix)) throw new Error('prefix must be a slash-delimited path ending in /');
+  const host = '127.0.0.1';
+  const source = path.resolve(dir);
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-serve-'));
+  const root = path.join(scratch, 'dist');
+  const cleanup = () => fs.rmSync(scratch, { recursive: true, force: true });
+  try {
+    withLock(source, 'shared', () => {
+      if (!fs.existsSync(path.join(source, 'index.html'))) throw new Error(`no index.html in ${dir}`);
+      fs.cpSync(source, root, { recursive: true });
+    });
+  } catch (error) {
+    cleanup();
+    throw error;
   }
   const server = http.createServer((req, res) => {
     let pathname;
@@ -33,7 +47,15 @@ export function startServer(dir, { port = 0, host = '127.0.0.1' } = {}) {
       res.writeHead(400).end('bad request');
       return;
     }
-    const file = path.join(root, pathname);
+    if (!pathname.startsWith(prefix)) {
+      res.writeHead(404).end('not found');
+      return;
+    }
+    if (pathname.includes('\0')) {
+      res.writeHead(400).end('bad request');
+      return;
+    }
+    const file = path.join(root, pathname.slice(prefix.length));
     if (file !== root && !file.startsWith(root + path.sep)) {
       res.writeHead(403).end('forbidden');
       return;
@@ -53,6 +75,11 @@ export function startServer(dir, { port = 0, host = '127.0.0.1' } = {}) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('not found');
       return;
     }
+    const realTarget = fs.realpathSync(target);
+    if (!realTarget.startsWith(root + path.sep)) {
+      res.writeHead(403).end('forbidden');
+      return;
+    }
     res.writeHead(200, {
       'Content-Type': TYPES[path.extname(target).toLowerCase()] || 'application/octet-stream',
       'Content-Length': st.size,
@@ -62,7 +89,7 @@ export function startServer(dir, { port = 0, host = '127.0.0.1' } = {}) {
       res.end();
       return;
     }
-    fs.createReadStream(target).pipe(res);
+    fs.createReadStream(realTarget).on('error', (error) => res.destroy(error)).pipe(res);
   });
   const sockets = new Set();
   server.on('connection', (s) => {
@@ -70,16 +97,19 @@ export function startServer(dir, { port = 0, host = '127.0.0.1' } = {}) {
     s.on('close', () => sockets.delete(s));
   });
   return new Promise((resolve, reject) => {
-    server.once('error', reject);
+    server.once('error', (error) => {
+      cleanup();
+      reject(error);
+    });
     server.listen(port, host, () => {
       const { port: p } = server.address();
       resolve({
-        url: `http://${host}:${p}/`,
+        url: `http://${host}:${p}${prefix}`,
         port: p,
         close: () =>
           new Promise((r) => {
             for (const s of sockets) s.destroy();
-            server.close(() => r());
+            server.close(() => { cleanup(); r(); });
           }),
       });
     });
@@ -88,10 +118,17 @@ export function startServer(dir, { port = 0, host = '127.0.0.1' } = {}) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
-  const pi = args.indexOf('--port');
-  const port = pi >= 0 ? Number(args.splice(pi, 2)[1]) : 0;
-  const dir = args[0] || process.env.DIST || 'dist';
-  const s = await startServer(dir, { port });
+  const options = {};
+  let dir;
+  while (args.length) {
+    const arg = args.shift();
+    if (arg === '--port' && args.length) options.port = /^\d+$/.test(args[0]) ? Number(args.shift()) : NaN;
+    else if (arg === '--prefix' && args.length) options.prefix = args.shift();
+    else if (!arg.startsWith('-') && dir === undefined) dir = arg;
+    else throw new Error('usage: serve.mjs [DIR] [--port N] [--prefix /PATH/]');
+  }
+  dir ||= process.env.DIST || 'dist';
+  const s = await startServer(dir, options);
   console.log(`serving ${dir} at ${s.url} (Ctrl-C to stop)`);
   const stop = async () => {
     await s.close();

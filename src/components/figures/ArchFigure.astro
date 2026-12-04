@@ -1,0 +1,73 @@
+---
+import FigureFrame from '../FigureFrame.astro'
+const { copy } = Astro.props
+const { t, a, cap, v, items } = copy
+---
+<div class="figure viz-a">
+  <FigureFrame id="fig-arch">
+    <div class="stage rv" data-viz-a data-step="0" data-interval="1900"
+         data-cap-idle={a('arch.captions.0')} data-cap-done={a('arch.captions.5')}
+         data-label-run={a('arch.run')} data-label-pause={a('arch.pause')}
+         data-label-on={a('arch.nodes.t4.on')} data-label-off={a('arch.nodes.t4.off')}>
+      <div class="seg-group" role="group" aria-label={a('arch.riskLabel')}>
+        <span class="seg-label" aria-hidden="true"><Fragment set:html={t('arch.riskLabel')} /></span>
+        {items('$risks').map((itemPath, index) => <Fragment><button type="button" class="seg" data-risk={v(itemPath + '.id')} data-gates={v(itemPath + '.gates')} data-lead={a(itemPath + '.leadText')} data-cap={a(itemPath + '.gateCaption')} aria-pressed={(v(itemPath + '.isDefault') ? 'true' : 'false')}><span class="rm" data-level={v(itemPath + '.level')} aria-hidden="true"><i></i><i></i><i></i><i></i></span><Fragment set:html={t(itemPath + '.label')} /></button>
+        </Fragment>)}
+      </div>
+      <ol class="flow">
+        <li class="flow-node" data-node data-cap={a('arch.captions.1')}>
+          <span class="flow-tier"><Fragment set:html={t('arch.tier')} /> 1</span>
+          <h3><Fragment set:html={t('arch.nodes.t1.title')} /></h3>
+          <p class="flow-chips"><span class="mdl fam-a"><Fragment set:html={t('arch.nodes.t1.chip')} /></span></p>
+          <p class="flow-text"><Fragment set:html={t('arch.nodes.t1.body')} /></p>
+          <span class="flow-conn" aria-hidden="true"></span>
+        </li>
+        <li class="flow-node" data-node data-cap={a('arch.captions.2')}>
+          <span class="flow-tier"><Fragment set:html={t('arch.tier')} /> 2</span>
+          <h3><Fragment set:html={t('arch.nodes.t2.title')} /> <span class="flow-slots"><Fragment set:html={t('arch.nodes.t2.slots')} /></span></h3>
+          <p class="flow-chips"><span class="mdl fam-a"><span><Fragment set:html={t('providers.claudeTitle')} /> <span data-lead-text><Fragment set:html={t('arch.leadByRisk.normal')} /></span></span></span></p>
+          <p class="flow-text"><Fragment set:html={t('arch.nodes.t2.body')} /></p>
+          <span class="flow-conn" aria-hidden="true"></span>
+        </li>
+        <li class="flow-node" data-node data-cap={a('arch.captions.3')}>
+          <span class="flow-tier"><Fragment set:html={t('arch.tier')} /> 3</span>
+          <h3><Fragment set:html={t('arch.nodes.t3.title')} /></h3>
+          <ul class="lanes">
+            <li class="lane is-main"><b><Fragment set:html={t('arch.nodes.t3.laneMain')} /></b><span><Fragment set:html={t('arch.nodes.t3.laneMainNote')} /></span></li>
+            <li class="lane is-exc"><b><Fragment set:html={t('arch.nodes.t3.laneDev')} /></b><span><Fragment set:html={t('arch.nodes.t3.laneDevNote')} /></span></li>
+          </ul>
+          <span class="flow-conn" aria-hidden="true"></span>
+        </li>
+        <li class="flow-node" data-node data-gates-node data-cap={a('arch.captions.4')}>
+          <span class="flow-tier"><Fragment set:html={t('arch.tier')} /> 4</span>
+          <h3><Fragment set:html={t('arch.nodes.t4.title')} /></h3>
+          <ul class="gitems">
+            <li class={'gi fam-b' + (!(v('$def.codex-verify')) ? ' is-off' : '')} data-gate="codex-verify" style="--i:0"><span class="gi-name"><Fragment set:html={t('arch.nodes.t4.verify')} /></span><span class="gi-state" data-gate-state>{v('$def.codex-verify') ? <Fragment><Fragment set:html={t('arch.nodes.t4.on')} /></Fragment> : <Fragment><Fragment set:html={t('arch.nodes.t4.off')} /></Fragment>}</span><span class="gi-note"><Fragment set:html={t('arch.nodes.t4.verifyNote')} /></span></li>
+            <li class={'gi fam-b' + (!(v('$def.codex-review')) ? ' is-off' : '')} data-gate="codex-review" style="--i:1"><span class="gi-name"><Fragment set:html={t('arch.nodes.t4.review')} /></span><span class="gi-state" data-gate-state>{v('$def.codex-review') ? <Fragment><Fragment set:html={t('arch.nodes.t4.on')} /></Fragment> : <Fragment><Fragment set:html={t('arch.nodes.t4.off')} /></Fragment>}</span><span class="gi-note"><Fragment set:html={t('arch.nodes.t4.reviewNote')} /></span></li>
+            <li class={'gi fam-a' + (!(v('$def.claude-verifier')) ? ' is-off' : '')} data-gate="claude-verifier" style="--i:2"><span class="gi-name"><Fragment set:html={t('arch.nodes.t4.verifier')} /></span><span class="gi-state" data-gate-state>{v('$def.claude-verifier') ? <Fragment><Fragment set:html={t('arch.nodes.t4.on')} /></Fragment> : <Fragment><Fragment set:html={t('arch.nodes.t4.off')} /></Fragment>}</span><span class="gi-note"><Fragment set:html={t('arch.nodes.t4.verifierNote')} /></span></li>
+            <li class={'gi fam-a' + (!(v('$def.self-check')) ? ' is-off' : '')} data-gate="self-check" style="--i:3"><span class="gi-name"><Fragment set:html={t('arch.nodes.t4.self')} /></span><span class="gi-state" data-gate-state>{v('$def.self-check') ? <Fragment><Fragment set:html={t('arch.nodes.t4.on')} /></Fragment> : <Fragment><Fragment set:html={t('arch.nodes.t4.off')} /></Fragment>}</span><span class="gi-note"><Fragment set:html={t('arch.nodes.t4.selfNote')} /></span></li>
+          </ul>
+        </li>
+      </ol>
+      <div class="flow-foot">
+        <p class="flow-cap" data-caption role="status" aria-live="polite"><Fragment set:html={t('arch.captions.0')} /></p>
+        <div class="flow-ctl">
+          <button type="button" class="btn btn-primary" data-run><svg class="ico ico-play" aria-hidden="true"><use href="#i-play"/></svg><svg class="ico ico-pause" aria-hidden="true"><use href="#i-pause"/></svg><span data-run-label><Fragment set:html={t('arch.run')} /></span></button>
+          <button type="button" class="btn btn-secondary" data-step><svg class="ico" aria-hidden="true"><use href="#i-step"/></svg><Fragment set:html={t('arch.step')} /></button>
+          <button type="button" class="btn btn-ghost" data-reset><svg class="ico" aria-hidden="true"><use href="#i-reset"/></svg><Fragment set:html={t('arch.reset')} /></button>
+        </div>
+      </div>
+    </div>
+    <Fragment slot="caption"><Fragment set:html={cap('arch.caption')} /></Fragment>
+    <Fragment slot="twin">
+      <details class="twin" data-twin-for="fig-arch">
+        <summary><Fragment set:html={t('meta.textTwin')} /></summary>
+        <h3><Fragment set:html={t('arch.twinTitle')} /></h3>
+        <ol>
+          {items('arch.twin').map((itemPath, index) => <Fragment><li><Fragment set:html={t(itemPath)} /></li>
+          </Fragment>)}
+        </ol>
+      </details>
+    </Fragment>
+  </FigureFrame>
+</div>

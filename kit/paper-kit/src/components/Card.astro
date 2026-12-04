@@ -1,0 +1,15 @@
+---
+interface Props {
+  title: string
+  headingLevel?: 2 | 3 | 4
+  id?: string
+  headingId?: string
+}
+const { title, headingLevel = 3, id, headingId } = Astro.props
+const Heading = `h${headingLevel}` as const
+---
+<article {id} aria-labelledby={headingId} class="pk-card min-w-0 space-y-3 bg-surface p-4">
+  <slot name="icon" />
+  <Heading id={headingId} class="text-xl font-semibold">{title}</Heading>
+  <slot />
+</article>

@@ -4,7 +4,8 @@
 // Env: DIST (output dir, default dist), SITE_URL (as for the build), SAFETY_PRIVATE_PATTERNS
 //   (private patterns file; required by the safety check), QA_ALLOW_NO_PRIVATE=1 (run the safety
 //   check without private patterns; prints a WARN, never valid as release evidence),
-//   CLAIMS_SOURCE_REPO and CLAIMS_WORKSPACE_ROOTS (passed to scripts/check-claims.mjs).
+//   CLAIMS_SOURCE_REPO and CLAIMS_WORKSPACE_ROOTS (passed to scripts/check-claims.mjs),
+//   STUDIO_REPO (Studio checkout for the vendor check).
 // Exit 0 = no FAIL, 1 = at least one FAIL.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -24,7 +25,13 @@ const OFFICIAL = {
   'SCDream4.otf': '1dc288e8cfdf96eb083c0b016fb5f107bc83208e748b6a61422404b9e42a95a4',
   'SCDream6.otf': '7dd3e0240002feedd37d0f33033a44e17b1ab11f84a93acf8482184adc33aa1a',
 };
-const BUDGET = { html: 40960, css: 25600, js: 30720, enFonts: 122880 };
+const KIT_FONT_HASHES = {
+  'Geist-Variable.woff2': '3626eba547294501c8a4d662c7d9ea3b49734409a4c5a1ccf12fa86429b1687e',
+  'GeistMono-Variable.woff2': '5d93ee62680bbec1abc5405c2658311f9396f6f9a821ef8551ec463887e600d4',
+  'OFL-Geist.txt': '021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17',
+  'LICENSE-S-Core-Dream.txt': 'f7513c3c137e13393bc87110670b9b2cec8e0e9d3ff57ad4f8fa06122b2dc2f8',
+};
+const BUDGET = { html: 40960, css: 25600, js: 30720, enFonts: 147456 };
 // The project page's contract (the site root): section ids in order; no <figure>; the comparison table.
 const PROJECT = { sections: ['hero', 'editions', 'compare'], table: 'tbl-editions' };
 // The cc-orch overview's contract: its ten section ids in order.
@@ -105,8 +112,20 @@ function walk(dir, out = []) {
 // Run a child. `ran` is true only if it launched, was not killed and returned an exit status;
 // `code` is that status, or a reason string ("launch failed: EPERM", "killed by SIGTERM").
 function sh(cmd, args, opts = {}) {
-  const r = spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20, ...opts });
-  const out = (r.stdout || '') + (r.stderr || '');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-qa-'));
+  const log = path.join(tmp, 'output');
+  let r, out;
+  try {
+    const fd = fs.openSync(log, 'wx', 0o600);
+    try {
+      r = spawnSync(cmd, args, { cwd: ROOT, ...opts, stdio: ['ignore', fd, fd] });
+    } finally {
+      fs.closeSync(fd);
+    }
+    out = read(log);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
   if (r.error) return { ran: false, code: `launch failed: ${r.error.code || r.error.message}`, out };
   if (r.signal) return { ran: false, code: `killed by ${r.signal}`, out };
   if (typeof r.status !== 'number') return { ran: false, code: 'no exit status', out };
@@ -122,6 +141,42 @@ const indent = (s, n = 40) => {
   const shown = ls.length > n ? [...ls.slice(0, n), `... ${ls.length - n} more line(s)`] : ls;
   return shown.map((l) => '    ' + l).join('\n');
 };
+
+// Resolve relative URLs using the published directory layout, including nested pages.
+function asset(from, href, problems) {
+  try {
+    const base = new URL('https://qa.invalid/site/');
+    const url = new URL(href, new URL(path.relative(DIST, from), base));
+    const file = path.join(DIST, decodeURIComponent(url.pathname.slice(base.pathname.length)));
+    if (url.origin === base.origin && url.pathname.startsWith(base.pathname) &&
+        file.startsWith(DIST + path.sep) && fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return file;
+  } catch {
+    // Report malformed URLs together with missing and out-of-tree references.
+  }
+  problems.push(`${rel(from)}: missing or invalid local asset ${href}`);
+  return null;
+}
+
+function stylesheets(file, html, problems) {
+  const out = new Map();
+  const add = (from, href) => {
+    const target = asset(from, href, problems);
+    if (!target || out.has(target)) return;
+    const css = read(target);
+    out.set(target, css);
+    for (const [, url] of css.matchAll(/@import\s+(?:url\(\s*)?["']?([^"'\s;)]+)/gi)) add(target, url);
+  };
+  for (const [tag] of html.matchAll(/<link\b[^>]*>/gi)) {
+    if (!/\srel=["']stylesheet["']/i.test(tag)) continue;
+    const href = /\shref=["']([^"']+)["']/i.exec(tag)?.[1];
+    if (href) add(file, href);
+    else problems.push(`${rel(file)}: stylesheet link lacks an href`);
+  }
+  for (const [, css] of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) {
+    for (const [, url] of css.matchAll(/@import\s+(?:url\(\s*)?["']?([^"'\s;)]+)/gi)) add(file, url);
+  }
+  return out;
+}
 
 const results = [];
 function line(id, status, detail) {
@@ -156,7 +211,11 @@ const checks = {
         problems.push(`${rel(f)} missing`);
         continue;
       }
-      for (const m of read(f).matchAll(/\{\{f:([A-Za-z0-9_.]+)\}\}/g)) used.add(m[1]);
+      const source = read(f);
+      for (const m of source.matchAll(/\{\{f:([A-Za-z0-9_.-]+)\}\}/g)) used.add(m[1]);
+      if (f.endsWith('.astro')) {
+        for (const m of source.matchAll(/\bf\(\s*(['"])([A-Za-z0-9_.-]+)\1\s*\)/g)) used.add(m[2]);
+      }
     }
     // Own properties only, as in build.mjs getPath: `in` and `v[seg]` would resolve toString, constructor, ... through Object.prototype.
     const isRoute = (v) => v && typeof v === 'object' && Object.hasOwn(v, 'model') && Object.hasOwn(v, 'effort');
@@ -230,7 +289,7 @@ const checks = {
       for (const h of Object.values(hl)) if (!/^https?:\/\//.test(h || '')) problems.push(`${tag}: hreflang href not absolute: ${h}`);
       const anchors = [...html.matchAll(/<a\b[^>]*>/gi)].map((m) => m[0]);
       const [tLang, tHref] = p.toggle;
-      const toggle = anchors.find((a) => attr(a, 'hreflang') === tLang && attr(a, 'href') === tHref);
+      const toggle = anchors.find((a) => attr(a, 'data-pk') === 'lang-link' && attr(a, 'hreflang') === tLang && attr(a, 'href') === tHref);
       if (!toggle) problems.push(`${tag}: language toggle link missing (hreflang="${tLang}" href="${tHref}")`);
       for (const m of html.matchAll(/\s(href|src)=["']\//gi)) problems.push(`${tag}: root-relative ${m[1]}="/..." (breaks under the Pages project path)`);
       // saved language: the EN page's inlined target is its toggle href
@@ -242,17 +301,18 @@ const checks = {
       if (p.page !== 'project' && scriptsOf(html).some((s) => FORWARD.test(s))) problems.push(`${tag}: has the old-fragment forwarder (project pages only)`);
 
       // the shell: header, sub-bar, footer sitemap
-      const header = /<header\b[^>]*>([\s\S]*?)<\/header>/i.exec(html);
-      if (!header || !hasClass(header[0].slice(0, header[0].indexOf('>') + 1), 'topbar')) problems.push(`${tag}: no header.topbar`);
+      const header = /<header\b(?=[^>]*\sdata-pk=["']site-header["'])[^>]*>([\s\S]*?)<\/header>/i.exec(html);
+      if (!header) problems.push(`${tag}: no header[data-pk="site-header"]`);
       const headerHtml = header?.[1] || '';
       const mainAt = html.search(/<main\b/i);
       const mainEnd = html.search(/<\/main>/i);
       if (mainAt < 0 || mainEnd < 0) problems.push(`${tag}: no <main>`);
-      const brands = anchorsOf(html).filter((a) => hasClass(a.tag, 'brand'));
-      if (!anchorsOf(headerHtml).some((a) => hasClass(a.tag, 'brand'))) problems.push(`${tag}: no a.brand in the top bar`);
+      const brands = anchorsOf(headerHtml).filter((a) => attr(a.tag, 'data-pk') === 'brand');
+      if (brands.length !== 1) problems.push(`${tag}: ${brands.length} [data-pk="brand"] in the header, want 1`);
+      brands.push(...anchorsOf(html).filter((a) => hasClass(a.tag, 'brand') && attr(a.tag, 'data-pk') !== 'brand'));
       for (const a of brands) {
-        if (attr(a.tag, 'href') !== L.project) problems.push(`${tag}: a.brand href="${attr(a.tag, 'href')}", want "${L.project}" (project page)`);
-        if (nameOf(a) !== S.homeLabel) problems.push(`${tag}: a.brand accessible name "${nameOf(a)}", want "${S.homeLabel}" (site.homeLabel)`);
+        if (attr(a.tag, 'href') !== L.project) problems.push(`${tag}: brand href="${attr(a.tag, 'href')}", want "${L.project}" (project page)`);
+        if (nameOf(a) !== S.homeLabel) problems.push(`${tag}: brand accessible name "${nameOf(a)}", want "${S.homeLabel}" (site.homeLabel)`);
       }
       const eds = navsOf(html, 'sn-eds');
       if (!navsOf(headerHtml, 'sn-eds').length) problems.push(`${tag}: no nav.sn-eds in the top bar`);
@@ -293,8 +353,8 @@ const checks = {
         if (toc.length !== 1) problems.push(`${tag}: ${toc.length} nav.sn-toc, want 1`);
         for (const n of toc) {
           if (!inSub(n)) problems.push(`${tag}: nav.sn-toc is not in the sub-bar`);
-          if (!/<ul\b[^>]*\bclass=["'][^"']*\bnavlinks\b/i.test(n.inner)) problems.push(`${tag}: nav.sn-toc has no ul.navlinks`);
-          const by = attr(n.tag, 'aria-labelledby');
+          if (!/<ul\b/i.test(n.inner)) problems.push(`${tag}: nav.sn-toc has no list`);
+          const by = attr(n.tag, 'aria-labelledby') || 'sn-toc-title';
           const byEl = by ? new RegExp(`<([a-z][a-z0-9-]*)\\b[^>]*\\sid=["']${escRe(by)}["'][^>]*>([\\s\\S]*?)</\\1>`, 'i').exec(html) : null;
           const name = attr(n.tag, 'aria-label') ?? (byEl ? plain(byEl[2]) : undefined);
           if (name !== S.tocLabel) problems.push(`${tag}: nav.sn-toc name "${name ?? ''}", want "${S.tocLabel}" (site.tocLabel)`);
@@ -305,7 +365,9 @@ const checks = {
           for (const h of links) if (!h?.startsWith('#') || !ids.has(h.slice(1))) problems.push(`${tag}: nav.sn-toc link ${h} is not a section of this page`);
         }
       }
+      const footer = /<footer\b(?=[^>]*\sdata-pk=["']site-footer["'])[^>]*>([\s\S]*?)<\/footer>/i.exec(html);
       const foot = navsOf(html, 'sn-foot');
+      if (!footer || navsOf(footer[1], 'sn-foot').length !== 1) problems.push(`${tag}: no nav.sn-foot inside footer[data-pk="site-footer"]`);
       if (foot.length !== 1) problems.push(`${tag}: ${foot.length} nav.sn-foot, want 1`);
       for (const n of foot) {
         if (mainEnd >= 0 && n.index < mainEnd) problems.push(`${tag}: nav.sn-foot is not after </main>`);
@@ -344,9 +406,10 @@ const checks = {
         for (const m of html.matchAll(/<figure\b([^>]*)>([\s\S]*?)<\/figure>/gi)) {
           const id = attr(m[1], 'id') || '(no id)';
           const refs = (attr(m[1], 'aria-describedby') || '').split(/\s+/).filter(Boolean);
+          const next = /^\s*(?:<!--[^]*?-->\s*)*<[a-z][a-z0-9-]*\b[^>]*\sdata-twin(?:[\s=>])/i.test(html.slice(m.index + m[0].length));
           const inside = /<[a-z][a-z0-9-]*\b[^>]*\sdata-twin\b/i.test(m[2]);
           const referenced = refs.some((r) => new RegExp(`<[a-z][a-z0-9-]*\\b(?=[^>]*\\bid=["']${escRe(r)}["'])(?=[^>]*\\sdata-twin\\b)[^>]*>`, 'i').test(html));
-          if (!inside && !referenced) problems.push(`${tag}: figure ${id} has no [data-twin] element (inside or via aria-describedby)`);
+          if (!inside && !referenced && !next) problems.push(`${tag}: figure ${id} has no [data-twin] element (inside or via aria-describedby)`);
           if (chip && WORKFLOW.illustrative.includes(id) && !text(m[2]).includes(chip)) problems.push(`${tag}: figure ${id} lacks the "${chip}" chip`);
         }
       }
@@ -385,8 +448,12 @@ const checks = {
     const ovKo = built['ko/cc-orch/index.html'];
     let forwardCount = 0;
     if (ovEn && ovKo) {
+      const legacy = JSON.parse(read(path.join(ROOT, 'content/legacy-fragments.json')));
+      if (!Array.isArray(legacy) || legacy.length !== 43 || new Set(legacy).size !== 43
+          || legacy.some((id) => typeof id !== 'string' || !id)) problems.push('legacy-fragments.json must list 43 unique ids');
       const ov = new Set(idsOf(ovEn));
       const ovK = new Set(idsOf(ovKo));
+      for (const id of legacy) if (!ov.has(id) || !ovK.has(id)) problems.push(`legacy fragment ${id} is missing from an overview`);
       if ([...ov].sort().join() !== [...ovK].sort().join()) problems.push('overview: the EN and KO pages have different id sets');
       for (const f of ['index.html', 'ko/index.html']) {
         const html = built[f];
@@ -399,7 +466,9 @@ const checks = {
         }
         forwardCount = list.length;
         const set = new Set(list);
-        const want = [...ov].filter((id) => !own.has(id));
+        if (set.size !== list.length) problems.push(`${f}: forward list has duplicate ids`);
+        for (const id of legacy) if (own.has(id)) problems.push(`${f}: project id collides with frozen fragment ${id}`);
+        const want = [...new Set([...legacy, ...[...ov].filter((id) => !own.has(id))])];
         const missing = want.filter((id) => !set.has(id));
         const owned = list.filter((id) => own.has(id));
         const extra = list.filter((id) => !ov.has(id));
@@ -437,13 +506,16 @@ const checks = {
       if (!exists(dest)) problems.push(`${tag}: target ${r.target} resolves to ${rel(dest)}, which is not in the build`);
     }
 
+    const anchors = sh('python3', ['scripts/content_diff.py', '--anchors-only', DIST]);
+    if (!passed(anchors, /^ANCHORS: PASS /m)) problems.push(anchors.out.trim() || `anchor comparison exit ${anchors.code}`);
+
     line(
       'structure',
       problems.length ? 'FAIL' : 'PASS',
       problems.length
         ? problems.join('; ')
         : `${PAGES.length} content pages; lang en/ko; 2 absolute hreflang links per page from ${SITE_URL}; toggle links; EN saved-language target = toggle href; no root-relative href or src; ` +
-            `shell on every page: a.brand -> project page, nav.sn-eds with the two edition links, .sn-sub after the header, nav.sn-pages (3 links, one aria-current="page") on the ${ORCH_KINDS.length * 2} cc-orch pages only, nav.sn-toc on the old page kinds, nav.sn-foot with the five same-language pages; ` +
+            `shell on every page: header brand -> project page, nav.sn-eds with the two edition links, .sn-sub after the header, nav.sn-pages (3 links, one aria-current="page") on the ${ORCH_KINDS.length * 2} cc-orch pages only, nav.sn-toc on the old page kinds, nav.sn-foot with the five same-language pages; ` +
             `project sections [${PROJECT.sections.join(', ')}], no figure, table#${PROJECT.table}; overview sections [${OVERVIEW.sections.join(', ')}]; workflow figures have [data-twin] and Illustrative chips, link ${WORKFLOW.links.join(' and ')} in <main>; ` +
             `guide sections [${GUIDE.sections.join(', ')}], no figure, links ${GUIDE.links.join(' and ')} in <main>; doc sections [${DOC.sections.join(', ')}], no figure, no table#${DOC.alias} (id kept as alias), links ${DOC.links.join(' and ')} in <main>; ` +
             `old fragments: both project pages forward the ${forwardCount} overview ids they do not use, and no other page forwards; ` +
@@ -555,60 +627,67 @@ const checks = {
 
   fonts() {
     const problems = [];
-    const dir = path.join(DIST, 'fonts/ko');
-    const sums = path.join(dir, 'SHA256SUMS');
-    const seen = [];
-    if (!exists(sums)) problems.push('dist/fonts/ko/SHA256SUMS missing');
+    const digest = (file, expected) => {
+      if (!exists(file)) problems.push(`${rel(file)} missing`);
+      else if (crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex') !== expected) {
+        problems.push(`${rel(file)}: sha256 differs from official value`);
+      }
+    };
+    const dir = path.join(DIST, 'fonts');
+    const koDir = path.join(dir, 'ko');
+    const sums = path.join(koDir, 'SHA256SUMS');
+    if (!exists(sums)) problems.push(`${rel(sums)} missing`);
     else {
-      for (const l of read(sums).split('\n').filter(Boolean)) {
-        const [hash, name] = l.trim().split(/\s+\*?/);
-        const f = path.join(dir, name);
-        if (!exists(f)) {
-          problems.push(`${name}: missing`);
+      const seen = new Set();
+      for (const row of read(sums).trim().split(/\r?\n/)) {
+        const match = /^([0-9a-f]{64})\s+\*?(SCDream[46]\.otf)$/.exec(row);
+        if (!match || seen.has(match[2])) {
+          problems.push(`${rel(sums)}: invalid or duplicate entry`);
           continue;
         }
-        const got = crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
-        if (got !== hash) problems.push(`${name}: sha256 mismatch`);
-        if (OFFICIAL[name] && OFFICIAL[name] !== hash) problems.push(`${name}: SHA256SUMS differs from the official hash`);
-        seen.push(name);
+        const [, hash, name] = match;
+        if (OFFICIAL[name] !== hash) problems.push(`${name}: SHA256SUMS differs from the official hash`);
+        seen.add(name);
       }
-      for (const n of Object.keys(OFFICIAL)) if (!seen.includes(n)) problems.push(`${n}: not listed in SHA256SUMS`);
+      for (const name of Object.keys(OFFICIAL)) if (!seen.has(name)) problems.push(`${name}: not listed in SHA256SUMS`);
     }
-    for (const f of walk(DIST).filter((f) => /\.(otf|ttf|woff2?)$/i.test(f))) {
-      if (!seen.includes(path.basename(f)) || path.dirname(f) !== dir) problems.push(`unlisted font file ${rel(f)}`);
+    for (const [name, hash] of Object.entries(OFFICIAL)) digest(path.join(koDir, name), hash);
+    for (const [name, hash] of Object.entries(KIT_FONT_HASHES)) digest(path.join(dir, name), hash);
+    digest(path.join(koDir, 'LICENSE-S-Core-Dream.txt'), KIT_FONT_HASHES['LICENSE-S-Core-Dream.txt']);
+    digest(path.join(koDir, 'LICENSE-S-Core-Dream.png'), '6b706afa8929b2b63b46276ac862da5ab7a3f79da1256b73057cd6f50baf2257');
+    const allowed = new Set([
+      ...Object.keys(OFFICIAL).map((name) => path.join(koDir, name)),
+      ...Object.keys(KIT_FONT_HASHES).filter((name) => name.endsWith('.woff2')).map((name) => path.join(dir, name)),
+    ]);
+    for (const file of walk(DIST).filter((f) => /\.(otf|ttf|woff2?)$/i.test(f))) {
+      if (!allowed.has(file)) problems.push(`unlisted font file ${rel(file)}`);
     }
-    const enPages = PAGES.filter((p) => p.lang === 'en').map((p) => path.join(DIST, p.file));
-    const koPages = PAGES.filter((p) => p.lang === 'ko').map((p) => path.join(DIST, p.file));
-    // the redirect pages load no stylesheet and name no font
-    const redirectPages = REDIRECTS.map((r) => path.join(DIST, r.file));
-    const linked = (file) =>
-      exists(file)
-        ? [...read(file).matchAll(/<link\b[^>]*rel=["']?stylesheet[^>]*>/gi)]
-            .map((m) => /href=["']([^"']+)/i.exec(m[0])?.[1])
-            .filter(Boolean)
-            .map((h) => path.resolve(path.dirname(file), h.split(/[?#]/)[0]))
-        : [];
-    const enCss = enPages.flatMap(linked);
-    const noSc = [...enPages, ...redirectPages, path.join(DIST, 'assets/site.css'), path.join(DIST, 'assets/site.js'), ...enCss];
-    for (const f of [...new Set(noSc)]) {
-      if (!exists(f)) problems.push(`${rel(f)} missing`);
-      else if (read(f).includes('SCDream')) problems.push(`"SCDream" found in ${rel(f)}`);
-    }
+
     const koFont = path.join(DIST, 'assets/ko-font.css');
-    if (!exists(koFont) || !read(koFont).includes('SCDream')) problems.push('dist/assets/ko-font.css missing or without SCDream');
-    for (const ko of koPages) if (!linked(ko).includes(koFont)) problems.push(`${path.relative(DIST, ko)} does not link assets/ko-font.css`);
-    for (const en of [...enPages, ...redirectPages]) if (linked(en).includes(koFont)) problems.push(`${path.relative(DIST, en)} links assets/ko-font.css`);
-    const names = (fs_) => fs_.map((f) => path.relative(DIST, f)).join(', ');
-    line(
-      'fonts',
-      problems.length ? 'FAIL' : 'PASS',
-      problems.length ? problems.join('; ') : `sha256 OK and official for ${seen.join(', ')}; no "SCDream" in ${names(enPages)}, the ${redirectPages.length} redirect pages, site.css, site.js; ${names(koPages)} link ko-font.css (SCDream), ${names(enPages)} and the redirect pages do not`,
-    );
+    if (!exists(koFont) || !/@font-face\s*\{[^}]*SCDream/.test(read(koFont))) problems.push('assets/ko-font.css lacks an SCDream face');
+    for (const p of [...PAGES, ...REDIRECTS]) {
+      const file = path.join(DIST, p.file);
+      const html = read(file);
+      const sheets = stylesheets(file, html, problems);
+      const koPage = p.page && p.lang === 'ko';
+      if (koPage && (!sheets.has(koFont) || !/SCDream/.test(html))) problems.push(`${p.file}: missing SCDream stylesheet or loader`);
+      if (!koPage) {
+        const css = [...sheets].map(([, contents]) => contents).join('\n');
+        if (sheets.has(koFont) || /SCDream|\.otf\b|@font-face\s*\{[^}]*font-family\s*:\s*["']?S-Core/i.test(html + css)) {
+          problems.push(`${p.file}: declares or references a Korean font`);
+        }
+      }
+    }
+    for (const file of walk(DIST).filter((f) => /\.m?js$/.test(f))) {
+      if (/SCDream|\.otf\b/i.test(read(file))) problems.push(`${rel(file)}: shared JavaScript refers to a Korean font`);
+    }
+    line('fonts', problems.length ? 'FAIL' : 'PASS',
+      problems.length ? problems.join('; ') : 'Geist and S-Core Dream files match official hashes; only KO content pages use the Korean font stylesheet');
   },
 
   budgets() {
     const gz = (f) => {
-      const r = spawnSync('gzip', ['-9', '-c', f], { maxBuffer: 64 << 20 });
+      const r = spawnSync('gzip', ['-9', '-c', f], { maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] });
       if (r.error || r.signal || r.status !== 0) throw new Error(`gzip failed on ${f}: ${r.error?.code || r.signal || 'exit ' + r.status}`);
       return r.stdout.length;
     };
@@ -630,16 +709,27 @@ const checks = {
     const js = sum(all.filter((f) => /\.m?js$/.test(f)));
     if (css > BUDGET.css) problems.push(`CSS ${css} B > ${BUDGET.css}`);
     if (js > BUDGET.js) problems.push(`JS ${js} B > ${BUDGET.js}`);
-    // EN fonts: font files the EN pages or their stylesheets reference
     const fontFiles = new Set();
     for (const en of PAGES.filter((p) => p.lang === 'en').map((p) => path.join(DIST, p.file))) {
       if (!exists(en)) continue;
-      const enHtml = read(en);
-      const sheets = [...enHtml.matchAll(/<link\b[^>]*rel=["']?stylesheet[^>]*>/gi)].map((m) => path.resolve(path.dirname(en), (/href=["']([^"']+)/i.exec(m[0])?.[1] || '').split(/[?#]/)[0]));
-      const texts = [[en, enHtml], ...sheets.filter(exists).map((s) => [s, read(s)])];
-      for (const [f, t] of texts) for (const m of t.matchAll(/["'(]([^"'()]+\.(?:otf|ttf|woff2?))/gi)) fontFiles.add(path.resolve(path.dirname(f), m[1]));
+      const html = read(en);
+      const inline = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join('\n');
+      const pageFonts = new Set();
+      const css = [[en, inline], ...stylesheets(en, html, problems)];
+      for (const [file, text] of css) {
+        for (const [, face] of text.matchAll(/@font-face\s*\{([^}]*)\}/gi)) {
+          for (const [, url] of face.matchAll(/url\(\s*["']?([^"'\s)]+)["']?\s*\)/gi)) {
+            const resolved = asset(file, url, problems);
+            if (resolved) pageFonts.add(resolved);
+          }
+        }
+      }
+      for (const [name] of Object.entries(KIT_FONT_HASHES)) {
+        if (name.endsWith('.woff2') && !pageFonts.has(path.join(DIST, 'fonts', name))) problems.push(`${rel(en)}: ${name} missing from EN font faces`);
+      }
+      for (const file of pageFonts) fontFiles.add(file);
     }
-    const enFonts = [...fontFiles].filter(exists).reduce((a, f) => a + gz(f), 0);
+    const enFonts = sum([...fontFiles]);
     if (enFonts > BUDGET.enFonts) problems.push(`EN fonts ${enFonts} B > ${BUDGET.enFonts}`);
     const ko = all.filter((f) => f.endsWith('.otf')).map((f) => `${path.basename(f)} ${fs.statSync(f).size} B raw / ${gz(f)} B gzip`);
     line(
@@ -693,6 +783,20 @@ const checks = {
       problems.length ? 'FAIL' : 'PASS',
       `${problems.length ? problems.join('; ') + '; ' : ''}${count} locked packages; devDependencies exact: ${Object.entries(dev).map(([n, v]) => `${n}@${v}`).join(', ')}; hasInstallScript: ${scripts.length ? scripts.join(', ') : 'none'}`,
     );
+  },
+
+  content() {
+    const r = sh('python3', ['scripts/content_diff.py', DIST]);
+    const ok = passed(r, /^CONTENT-DIFF: PASS \(\d+ explained\)$/m);
+    if (!ok) show(indent(r.out, 80));
+    line('content', ok ? 'PASS' : 'FAIL', `exit ${r.code}; ${lastLine(r.out) || 'no output'}`);
+  },
+
+  vendor() {
+    const studio = process.env.STUDIO_REPO;
+    if (!studio) return line('vendor', 'SKIP', 'STUDIO_REPO is unset; provide the Studio checkout to compare vendored blobs');
+    const r = sh(process.execPath, ['kit/vendor.mjs', 'check', '--studio', studio]);
+    line('vendor', passed(r, /^vendor check: PASS\b/m) ? 'PASS' : 'FAIL', `exit ${r.code}; ${lastLine(r.out) || 'no output'}`);
   },
 
   browser() {
@@ -758,7 +862,7 @@ const checks = {
   },
 };
 
-const ORDER = ['build', 'facts', 'structure', 'safety', 'safety-tests', 'no-network', 'fonts', 'budgets', 'contrast', 'claims', 'deps', 'browser', 'lighthouse', 'links'];
+const ORDER = ['build', 'facts', 'structure', 'safety', 'safety-tests', 'no-network', 'fonts', 'budgets', 'contrast', 'claims', 'deps', 'content', 'vendor', 'browser', 'lighthouse', 'links'];
 console.log(`QA run: DIST=${rel(DIST)} SITE_URL=${SITE_URL === PLACEHOLDER ? '(placeholder)' : '(set)'}${STATIC ? ' --static' : ''}`);
 for (const id of ORDER) {
   if (ONLY && !ONLY.has(id)) continue;

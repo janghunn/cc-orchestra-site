@@ -1,12 +1,6 @@
 // WCAG 2.x contrast over the theme tokens, light and dark.
-// Reads the light block (":root") and the dark block (':root[data-theme="dark"]') of src/css/tokens.css
-// (plus any custom properties the other src/css files define in the same two selectors), then checks:
-//  - the Paper & Lamp kit's text/UI token pairs (BASE below), and
-//  - every pair found in src/css/*.css: a rule that sets `color: <token>` is paired with its own
-//    background if it sets one, else with each page surface (bg, surface).
-// Text needs 4.5:1; large text and UI indicators (focus ring, control borders) need 3:1.
-// Translucent colours and color-mix() are composited over the pair's background.
-// Exit 0 = all PASS, 1 = a FAIL or no tokens. Usage: node scripts/contrast.mjs [--tokens FILE] [--quiet]
+// Reads the kit's theme and the site overrides, then grades the token and figure pairs
+// in both themes. Text requires 4.5:1 and UI indicators require 3:1.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,9 +8,9 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const ti = args.indexOf('--tokens');
-const TOKENS = ti >= 0 ? path.resolve(args[ti + 1]) : path.join(ROOT, 'src/css/tokens.css');
+const TOKENS = ti >= 0 ? path.resolve(args[ti + 1]) : path.join(ROOT, 'kit/dist/theme.css');
 const QUIET = args.includes('--quiet');
-const CSS_DIR = path.dirname(TOKENS);
+const SITE_CSS = ti >= 0 ? path.join(path.dirname(TOKENS), 'site.css') : path.join(ROOT, 'src/css/site.css');
 
 const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
 
@@ -58,8 +52,8 @@ function decls(body) {
   return m;
 }
 
-const LIGHT_SEL = /^:root$/;
-const DARK_SEL = /^:root\[data-theme=["']?dark["']?\]$/;
+const LIGHT_SEL = /^(?::root|@theme(?:\s+inline|\s+static)?)$/;
+const DARK_SEL = /^(?::root|html)?\[data-theme=["']?dark["']?\]$/;
 
 function collectTokens(files) {
   const light = new Map();
@@ -122,6 +116,29 @@ function resolve(expr, theme, depth = 0) {
     const v = theme.get(m[1]);
     return v != null ? resolve(v, theme, depth + 1) : m[2] ? resolve(m[2], theme, depth + 1) : null;
   }
+  m = /^oklch\(\s*([+-]?[\d.]+%?)\s+([+-]?[\d.]+%?)\s+([+-]?[\d.]+)(?:deg)?(?:\s*\/\s*([\d.]+%?))?\s*\)$/i.exec(e);
+  if (m) {
+    const scale = (value, max) => value.endsWith('%') ? parseFloat(value) * max / 100 : Number(value);
+    const l = scale(m[1], 1);
+    const c = scale(m[2], 0.4);
+    const h = Number(m[3]) * Math.PI / 180;
+    const a = c * Math.cos(h);
+    const b = c * Math.sin(h);
+    const coneL = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+    const coneM = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+    const coneS = (l - 0.0894841775 * a - 1.2914855480 * b) ** 3;
+    const srgb = (linear) => {
+      const v = Math.max(0, Math.min(1, linear));
+      return 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+    };
+    const rgb = {
+      r: srgb(4.0767416621 * coneL - 3.3077115913 * coneM + 0.2309699292 * coneS),
+      g: srgb(-1.2684380046 * coneL + 2.6097574011 * coneM - 0.3413193965 * coneS),
+      b: srgb(-0.0041960863 * coneL - 0.7034186147 * coneM + 1.7076147010 * coneS),
+      a: m[4] ? scale(m[4], 1) : 1,
+    };
+    return Object.values(rgb).every(Number.isFinite) && rgb.a >= 0 && rgb.a <= 1 ? rgb : null;
+  }
   m = /^rgba?\((.+)\)$/i.exec(e);
   if (m) {
     const parts = m[1].includes(',') ? m[1].split(',') : m[1].replace('/', ' ').split(/\s+/);
@@ -129,7 +146,8 @@ function resolve(expr, theme, depth = 0) {
     if (p.length < 3) return null;
     const num = (x) => (x.endsWith('%') ? (parseFloat(x) * 255) / 100 : parseFloat(x));
     const a = p[3] == null ? 1 : p[3].endsWith('%') ? parseFloat(p[3]) / 100 : parseFloat(p[3]);
-    return { r: num(p[0]), g: num(p[1]), b: num(p[2]), a };
+    const rgb = { r: num(p[0]), g: num(p[1]), b: num(p[2]), a };
+    return Object.values(rgb).every(Number.isFinite) ? rgb : null;
   }
   m = /^color-mix\(\s*in\s+srgb\s*,(.+)\)$/i.exec(e);
   if (m) {
@@ -140,10 +158,12 @@ function resolve(expr, theme, depth = 0) {
     const ca = resolve(a.replace(/\s[0-9.]+%$/, ''), theme, depth + 1);
     const cb = resolve(b.replace(/\s[0-9.]+%$/, ''), theme, depth + 1);
     if (!ca || !cb) return null;
-    let p1 = pa ? parseFloat(pa[1]) / 100 : null;
-    const p2 = pb ? parseFloat(pb[1]) / 100 : null;
-    if (p1 == null) p1 = p2 == null ? 0.5 : 1 - p2;
-    return mix(ca, cb, p1);
+    const p1 = pa ? parseFloat(pa[1]) / 100 : pb ? 1 - parseFloat(pb[1]) / 100 : 0.5;
+    const p2 = pb ? parseFloat(pb[1]) / 100 : 1 - p1;
+    const alpha = ca.a * p1 + cb.a * p2;
+    if (p1 < 0 || p2 < 0 || p1 + p2 === 0) return null;
+    const result = alpha ? mix(ca, cb, ca.a * p1 / alpha) : { r: 0, g: 0, b: 0 };
+    return { ...result, a: alpha / Math.max(1, p1 + p2) };
   }
   return null;
 }
@@ -156,10 +176,10 @@ function lum({ r, g, b }) {
   return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
 }
 function ratio(fgExpr, bgExpr, theme) {
-  const page = resolve('var(--bg)', theme) || { r: 255, g: 255, b: 255, a: 1 };
+  const page = resolve('var(--bg)', theme);
   let bg = resolve(bgExpr, theme);
   let fg = resolve(fgExpr, theme);
-  if (!bg || !fg) return null;
+  if (!bg || !fg || !page) return null;
   bg = over(bg, over(page, { r: 255, g: 255, b: 255, a: 1 }));
   fg = over(fg, bg);
   const [l1, l2] = [lum(fg), lum(bg)].sort((x, y) => y - x);
@@ -184,17 +204,15 @@ for (const f of ['accent-strong', 'accent']) BASE.push([`${f} on accent-tint`, v
 BASE.push(['compare-text on compare-tint', v('compare-text'), v('compare-tint'), T, 'text']);
 BASE.push(['on-accent on accent', v('on-accent'), v('accent'), T, 'text']);
 BASE.push(['on-accent on accent-strong (primary hover)', v('on-accent'), v('accent-strong'), T, 'text']);
-BASE.push(['on-band on band', v('on-band'), v('band'), T, 'text']);
 BASE.push(['warn-text on warn-fill', v('warn-text'), v('warn-fill'), T, 'text']);
 BASE.push(['surface on ink (selected control)', v('surface'), v('ink'), T, 'text']);
-BASE.push(['on-media on media-bg', v('on-media'), v('media-bg'), T, 'text']);
 
 // custom properties set on components (not :root), e.g. a per-family colour: name -> Set of values
 function localVars(files) {
   const m = new Map();
   for (const f of files) {
-    for (const r of rules(fs.readFileSync(path.join(CSS_DIR, f), 'utf8'))) {
-      if (/^:root/.test(r.sel)) continue;
+    for (const r of rules(fs.readFileSync(f, 'utf8'))) {
+      if (LIGHT_SEL.test(r.sel) || DARK_SEL.test(r.sel)) continue;
       for (const [k, val] of decls(r.body)) {
         if (!k.startsWith('--')) continue;
         if (!m.has(k.slice(2))) m.set(k.slice(2), new Set());
@@ -213,33 +231,32 @@ function expand(expr, locals) {
 
 function sitePairs() {
   const out = [];
-  if (!fs.existsSync(CSS_DIR)) return out;
-  const files = fs.readdirSync(CSS_DIR).filter((f) => f.endsWith('.css') && path.join(CSS_DIR, f) !== TOKENS);
+  const files = fs.existsSync(SITE_CSS) ? [SITE_CSS] : [];
   const locals = localVars(files);
   for (const f of files) {
-    for (const r of rules(fs.readFileSync(path.join(CSS_DIR, f), 'utf8'))) {
+    for (const r of rules(fs.readFileSync(f, 'utf8'))) {
       if (r.sel.startsWith('@') || /prefers-color-scheme/.test(r.media) || /^:root/.test(r.sel)) continue;
       const d = decls(r.body);
       const fg = d.get('color');
-      if (!fg || !/var\(--|#|rgb|color-mix/.test(fg) || /currentcolor|inherit/i.test(fg)) continue;
+      if (!fg || !/var\(--|#|rgb|oklch|color-mix/.test(fg) || /currentcolor|inherit/i.test(fg)) continue;
       const bgRaw = d.get('background-color') ?? d.get('background');
       const bg = bgRaw && !/gradient|url\(|none|inherit/i.test(bgRaw) ? bgRaw : null;
       const sel = r.sel.replace(/\s+/g, ' ').slice(0, 60);
       for (const [fgx, note] of expand(fg, locals)) {
-        if (bg) for (const [bgx, n2] of expand(bg, locals)) out.push([`${f}: ${sel}${note}${n2}`, fgx, bgx, T, 'text']);
-        else for (const s of ['bg', 'surface']) out.push([`${f}: ${sel}${note} (on ${s})`, fgx, v(s), T, 'text']);
+        if (bg) for (const [bgx, n2] of expand(bg, locals)) out.push([`${path.basename(f)}: ${sel}${note}${n2}`, fgx, bgx, T, 'text']);
+        else for (const s of ['bg', 'surface']) out.push([`${path.basename(f)}: ${sel}${note} (on ${s})`, fgx, v(s), T, 'text']);
       }
     }
   }
   return out;
 }
 
-if (!fs.existsSync(TOKENS)) {
+if (!fs.existsSync(TOKENS) || (ti < 0 && !fs.existsSync(SITE_CSS))) {
   console.log(`contrast: FAIL (tokens file not found: ${path.relative(ROOT, TOKENS)})`);
   process.exit(1);
 }
-const cssFiles = [TOKENS, ...(fs.existsSync(CSS_DIR) ? fs.readdirSync(CSS_DIR).filter((f) => f.endsWith('.css')).map((f) => path.join(CSS_DIR, f)) : [])];
-const { light, dark, mediaDark } = collectTokens([...new Set(cssFiles)]);
+const cssFiles = [TOKENS, ...(fs.existsSync(SITE_CSS) ? [SITE_CSS] : [])];
+const { light, dark, mediaDark } = collectTokens(cssFiles);
 let failures = 0;
 let unresolved = 0;
 let checked = 0;
@@ -276,5 +293,5 @@ for (const [label, fg, bg, min, kind] of pairs) {
 }
 if (!QUIET) console.log(lines.join('\n'));
 else for (const l of lines) if (/FAIL|UNRESOLVED/.test(l)) console.log(l);
-console.log(`contrast: ${failures ? 'FAIL' : 'PASS'} (${checked} pair checks, ${failures} below minimum, ${unresolved} unresolved)`);
-process.exit(failures ? 1 : 0);
+console.log(`contrast: ${failures || unresolved ? 'FAIL' : 'PASS'} (${checked} pair checks, ${failures} below minimum, ${unresolved} unresolved)`);
+process.exitCode = failures || unresolved ? 1 : 0;

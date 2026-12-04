@@ -1,0 +1,50 @@
+---
+import { withBase } from '../lib/url'
+
+export interface NavItem {
+  href: string
+  label: string
+  current?: 'page' | 'true'
+  ariaLabel?: string
+  lang?: string
+}
+
+interface Props {
+  label: string
+  items: NavItem[]
+  class?: string
+  variant?: 'inline' | 'tabs' | 'toc'
+}
+const { label, items, class: className, variant = 'inline' } = Astro.props
+if (!Array.isArray(items) || items.length < 1 || items.length > 12) {
+  throw new Error('NavList requires 1–12 items')
+}
+---
+<nav class={className} aria-label={label} data-variant={variant}>
+  <ul>
+    {items.map(({ href, label, current, ariaLabel, lang }) => (
+      <li><a href={withBase(href)} aria-current={current} aria-label={ariaLabel} {lang}>{label}</a></li>
+    ))}
+  </ul>
+</nav>
+<style>
+  nav { min-width: 0; max-width: 100%; }
+  ul {
+    display: flex;
+    gap: var(--spacing-3);
+    overflow-x: auto;
+    padding: calc(2 * var(--border-selected));
+  }
+  li { flex: none; }
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--size-target-web);
+    white-space: nowrap;
+  }
+  a:hover, a[aria-current] { text-decoration: underline; }
+  a[aria-current] { font-weight: var(--font-weight-semibold); }
+  nav[data-variant="tabs"] a { padding-inline: var(--spacing-2); }
+  nav[data-variant="tabs"] a[aria-current] { border-block-end: var(--border-selected) solid var(--color-border-selected); }
+  nav[data-variant="toc"] a { font-size: var(--text-sm); }
+</style>
