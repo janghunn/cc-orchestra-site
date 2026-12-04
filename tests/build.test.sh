@@ -125,10 +125,32 @@ assert "var(--font-ko)" in css and "Korean Fallback" not in css
 for family, adjust in (("Geist Fallback", "104.74%"), ("Geist Mono Fallback", "99.98%")):
     face = re.search(r'@font-face\s*\{[^}]*font-family:\s*["\']?' + family + r'["\']?;[^}]*}', css)[0]
     assert "local(" in face and "url(" not in face and re.search(r"size-adjust:\s*" + adjust, face)
-mobile_tabs = re.search(r"@media\s*\(max-width:\s*479px\)\s*\{\s*\.sn-pages ul\s*\{([^}]+)\}", css)
-assert mobile_tabs and all(re.search(rule, mobile_tabs[1]) for rule in (
+mobile_tabs = re.search(r"@media\s*\(max-width:\s*479px\)\s*\{\s*((?:nav)?\.sn-pages ul)\s*\{([^}]+)\}", css)
+assert mobile_tabs and all(re.search(rule, mobile_tabs[2]) for rule in (
     r"gap:\s*var\(--s1\)", r"padding-inline:\s*6px", r"scroll-padding-inline:\s*6px"
 )), "mobile tabs need a tighter gap and focus-ring clearance"
+
+# These two descendant/attribute selectors have no IDs or pseudo-classes.
+def tab_specificity(selector):
+    classes_or_attrs = re.findall(r"\.[\w-]+|\[[^\]]+\]", selector)
+    types = re.findall(r"(?:^|\s)[a-z][\w-]*", selector)
+    return (0, len(classes_or_attrs), len(types))
+
+site_selector = mobile_tabs[1]
+for lang in ("", "ko"):
+    for route in ("cc-orch", "cc-orch/workflow", "cc-orch/guide"):
+        page = out / lang / route / "index.html"
+        html = page.read_text()
+        scope = re.search(r'<nav\b[^>]*class="sn-pages"[^>]*>\s*<ul\b[^>]*?(data-astro-cid-[\w-]+)', html)[1]
+        kit_selector = f"ul[{scope}]"
+        kit_rule = re.search(re.escape(kit_selector) + r"\s*\{([^}]+)\}", html)
+        assert kit_rule and "overflow-x:auto" in kit_rule[1], page
+        assert "gap:var(--spacing-3)" in kit_rule[1] and "padding:" in kit_rule[1], page
+        assert re.search(r'<link\b[^>]*assets/site\.css[^>]*>', html).start() < kit_rule.start(), page
+        assert tab_specificity(site_selector) > tab_specificity(kit_selector), (
+            f"{page}: {site_selector} {tab_specificity(site_selector)} loses to "
+            f"{kit_selector} {tab_specificity(kit_selector)}"
+        )
 hero = re.search(r'(?:^|})\s*\.hero\s*\{([^}]+)\}', css, re.MULTILINE)[1]
 assert "background" not in hero and "border-bottom" in hero
 PY_OUTPUT

@@ -156,9 +156,9 @@ header[data-pk="site-header"] .sn-eds { display: none; }
 :is(.sn-eds, .sn-pages, .sn-toc, .sn-foot) ul { margin: 0; padding: 0; list-style: none; }
 :is(.sn-eds, .sn-pages, .sn-toc) a { padding-inline: var(--s2); white-space: nowrap; }
 :is(.sn-eds, .sn-pages, .sn-toc) a:focus-visible { outline-offset: -3px; }
-/* Give the first and last tab room for a 3 px outline and its 3 px offset. */
+/* Leave focus-ring room and outrank the kit's scoped list defaults. */
 @media (max-width: 479px) {
-  .sn-pages ul {
+  nav.sn-pages ul {
     gap: var(--s1);
     padding-inline: 6px;
     scroll-padding-inline: 6px;
