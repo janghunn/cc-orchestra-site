@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for scripts/build.mjs. Run from anywhere: bash tests/build.test.sh
-# Each case copies src, scripts, content, fonts and facts.json into a fresh throwaway repository, applies one
+# Each case copies the production build inputs into a fresh throwaway repository, applies one
 # synthetic edit to the copy and builds it into a temp directory. Names inherited from Object.prototype
 # (toString, constructor) must be treated as unknown, never resolved. Nothing here touches the real dist/.
 set -u
@@ -15,7 +15,7 @@ bad() { fail=$((fail + 1)); echo "FAIL - $1"; [ -n "${2:-}" ] && sed 's/^/      
 # fresh: new copy of the build inputs in $R
 fresh() {
   n=$((n + 1)); R="$W/repo$n"
-  mkdir -p "$R" && (cd "$ROOT" && cp -R src scripts content fonts facts.json "$R/") || { echo "cannot copy build inputs" >&2; exit 2; }
+  mkdir -p "$R" && (cd "$ROOT" && cp -R src scripts content kit fonts facts.json package.json "$R/") && ln -s "$ROOT/node_modules" "$R/node_modules" || { echo "cannot copy build inputs" >&2; exit 2; }
 }
 # json FILE JS: edit a JSON file of the copy; JS sees the parsed file as j
 json() {
@@ -23,11 +23,12 @@ json() {
     new Function("j", process.argv[2])(j); fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n");' "$R/$1" "$2" \
     || { echo "cannot edit $1" >&2; exit 2; }
 }
-# tpl TEXT: insert TEXT on its own line after <head> in the copy's src/page.html
+# tpl TEXT: insert markup into the copied overview component.
 tpl() {
-  node -e 'const fs = require("fs"); const f = process.argv[1]; const s = fs.readFileSync(f, "utf8");
-    if (!s.includes("<head>\n")) process.exit(1); fs.writeFileSync(f, s.replace("<head>\n", "<head>\n" + process.argv[2] + "\n"));' \
-    "$R/src/page.html" "$1" || { echo "cannot edit src/page.html" >&2; exit 2; }
+  node -e 'const fs = require("node:fs"); const file = process.argv[1]; const src = fs.readFileSync(file, "utf8");
+    const close = "</PageShell>"; if (!src.includes(close)) process.exit(1);
+    fs.writeFileSync(file, src.replace(close, () => process.argv[2] + "\n" + close));' \
+    "$R/src/components/pages/Overview.astro" "$1" || { echo "cannot edit Overview.astro" >&2; exit 2; }
 }
 # run: expected-exit, name, expected-output-fragment, build arguments...
 run() {
@@ -39,7 +40,140 @@ run() {
 }
 
 fresh
-run 0 "b0 unmodified copy builds" "build: OK" --out "$W/dist$n"
+PAPER_KIT_BASE=/external-prefix run 0 "b0 unmodified copy builds with an inherited kit base" "build: OK" --out "$W/dist$n"
+if python3 - "$W/dist$n" "$R" <<'PY_OUTPUT'
+import re
+import sys
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import urlsplit
+
+out, repo = map(Path, sys.argv[1:])
+
+assert (out / "assets/ko-font.css").read_bytes() == (repo / "src/css/ko-font.css").read_bytes()
+assert sorted(str(p.relative_to(out)) for p in (out / "fonts").rglob("*.otf")) == [
+    "fonts/ko/SCDream4.otf", "fonts/ko/SCDream6.otf"
+]
+for name in ("SCDream4.otf", "SCDream6.otf", "SHA256SUMS", "LICENSE-S-Core-Dream.txt"):
+    assert (out / "fonts/ko" / name).read_bytes() == (repo / "fonts/ko" / name).read_bytes()
+assert (out / "fonts/ko/LICENSE-S-Core-Dream.png").read_bytes() == (
+    repo / "kit/assets/fonts/LICENSE-S-Core-Dream.png"
+).read_bytes()
+assert (out / "fonts/LICENSE-S-Core-Dream.txt").read_bytes() == (repo / "fonts/ko/LICENSE-S-Core-Dream.txt").read_bytes()
+
+class Shell(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.footer = False
+        self.credit = 0
+        self.theme = []
+        self.licences = []
+        self.wrap = False
+
+    def handle_starttag(self, tag, attributes):
+        attrs = dict(attributes)
+        classes = attrs.get("class", "").split()
+        self.wrap |= "wrap" in classes
+        if tag == "footer":
+            self.footer = True
+        if self.footer and "foot-credit" in classes:
+            self.credit += 1
+        assert not (self.footer and tag == "p" and attrs.get("lang") == "ko")
+        if attrs.get("data-pk") == "theme-toggle":
+            self.theme.append(attrs)
+        if self.footer and tag == "a" and any(
+            attrs.get("href", "").endswith(name) for name in ("LICENSE-S-Core-Dream.txt", "OFL-Geist.txt")
+        ):
+            self.licences.append(attrs["href"])
+
+    def handle_endtag(self, tag):
+        if tag == "footer":
+            self.footer = False
+
+for lang in ("en", "ko"):
+    for route in ("", "cc-orch", "cc-orch/workflow", "cc-orch/guide", "cc-doc"):
+        page = out / ("ko" if lang == "ko" else "") / route / "index.html"
+        html = page.read_text()
+        shell = Shell()
+        shell.feed(html)
+        assert not shell.wrap, page
+        assert shell.credit == (lang == "ko"), page
+        assert len(shell.theme) == 1 and "aria-label" not in shell.theme[0], page
+        assert shell.theme[0].get("aria-pressed") == "false", page
+        assert ("assets/ko-font.css" in html) == (lang == "ko"), page
+        assert ('400 1em "SCDream"' in html) == (lang == "ko"), page
+        assert ('700 1em "SCDream"' in html) == (lang == "ko"), page
+        assert ("cc-kofont" in html) == (lang == "ko"), page
+        assert "ppk-kofont" not in html and "/external-prefix/" not in html, page
+        assert not re.search(r'@font-face[^}]+\.otf', html), page
+        assert len(shell.licences) == 2, page
+        for href in shell.licences:
+            local = urlsplit(href)
+            assert not local.netloc and not local.path.startswith("/"), href
+            assert (page.parent / local.path).is_file(), href
+
+js = (out / "assets/site.js").read_text()
+assert "syncColorScheme" in js and not re.search(r"theme\.setAttribute\(['\"]aria-label", js)
+css = (out / "assets/site.css").read_text()
+assert "var(--font-ko)" in css and "Korean Fallback" not in css
+hero = re.search(r'^\.hero\s*\{([^}]+)\}', css, re.MULTILINE)[1]
+assert "background" not in hero and "border-bottom" in hero
+PY_OUTPUT
+then
+  ok "b0b font routing and bytes, footer links, pressed-state label, and hero frame"
+else
+  bad "b0b output regressed"
+fi
+
+if python3 - "$W/dist$n" <<'PY_LAYOUT'
+import re
+import sys
+from pathlib import Path
+
+dist = Path(sys.argv[1])
+css = (dist / "assets/site.css").read_text()
+problems = []
+
+def check(holds, problem):
+    if not holds:
+        problems.append(problem)
+
+def rule(selector):
+    match = re.search(r"^" + re.escape(selector) + r"\s*\{([^}]+)\}", css, re.M)
+    return match[1] if match else ""
+
+grid = rule(".pj-eds")
+check("display: grid" in grid and "grid-template-columns" not in grid and bool(re.search(
+    r"@media\s*\(min-width:\s*1024px\)\s*\{\s*\.pj-eds\s*\{\s*grid-template-columns:\s*repeat\(2,", css)),
+    "edition cards need one column below 1024px and two columns from 1024px")
+check("display: grid" in rule(".pj-pages li"), "page links and descriptions need separate rows")
+fits = rule(".pj-fits li")
+check("display: flex" in fits and not re.search(r"\b(?:border|background|padding)\s*:", fits),
+      "fit items need a plain checklist")
+
+for file in ("index.html", "ko/index.html"):
+    page = (dist / file).read_text()
+    section = re.search(r'<section\b[^>]*id="editions"[^>]*>(.*?)</section>', page, re.S)[1]
+    check(len(re.findall(r'<article\b[^>]*class="[^"]*\bpk-card\b', section)) == 2 and
+          not re.search(r'class="card"', section), f"{file}: edition cards must have one frame each")
+    check(len(re.findall(r'<li><a\b[^>]*>.*?</a><span>.*?</span></li>', section, re.S)) == 4,
+          f"{file}: page descriptions must be separate elements")
+    check(section.count('class="pj-fits"') == 2 and "wf-tips" not in section,
+          f"{file}: fit items must use the plain list instead of workflow tiles")
+
+figure = rule(".figure > figure")
+check(all(re.search(pattern, figure) for pattern in
+          (r"border:\s*0", r"background:\s*transparent", r"box-shadow:\s*none")),
+      "the figure card must share the section frame")
+
+if problems:
+    sys.exit("\n".join(problems))
+PY_LAYOUT
+then
+  ok "b0c responsive edition cards, separate page rows, plain fit lists, and single figure frames"
+else
+  bad "b0c landing or figure layout regressed"
+fi
 
 fresh; json content/en.json 'j.meta.langName = "{{f:toString}}"'
 run 1 "b1 {{f:toString}} is an unknown facts path" "unknown facts path: {{f:toString}}" --out "$W/dist$n"
@@ -47,11 +181,11 @@ run 1 "b1 {{f:toString}} is an unknown facts path" "unknown facts path: {{f:toSt
 fresh; json content/en.json 'j.meta.langName = "{{f:codex.constructor}}"'
 run 1 "b2 {{f:codex.constructor}} is an unknown facts path" "unknown facts path" --out "$W/dist$n"
 
-fresh; tpl '{{constructor}}'
-run 1 "b3 {{constructor}} is an unknown build variable" "unknown build variable {{constructor}}" --out "$W/dist$n"
+fresh; tpl '{copy.urls.constructor}'
+run 1 "b3 urls.constructor is an unknown build variable" "unknown build variable {{constructor}}" --out "$W/dist$n"
 
-fresh; tpl '{{#if toString}}x{{/if}}'
-run 1 "b4 {{#if toString}} is a missing content key" "missing content key toString" --out "$W/dist$n"
+fresh; tpl "{t('toString')}"
+run 1 "b4 t(toString) is a missing content key" "missing content key toString" --out "$W/dist$n"
 
 fresh; json content/en.json 'j.toString = "x"'
 run 1 "b5 an en-only toString key is present in en only" "toString: present in en only" --out "$W/dist$n"
@@ -61,9 +195,45 @@ run 1 "b6 constructor is an unknown argument" "unknown argument: constructor" co
 
 # a built output, then a shared copy with an extra top-level key in both languages: the build fails and the output stays
 fresh; run 0 "b7a unmodified copy builds into the output" "build: OK" --out "$W/dist$n"
+cp -R "$W/dist$n" "$W/before"
 json content/site.en.json 'j.extra = "x"'; json content/site.ko.json 'j.extra = "x"'
+# Simulate a process stopping between the two publication renames.
+mv "$W/dist$n" "$W/.dist$n.cc-site-previous"
 run 1 "b7 an extra top-level key in content/site.*.json fails the build" "top-level keys other than site, _claims, _nonclaims: extra" --out "$W/dist$n"
-if [ -f "$W/dist$n/index.html" ] && [ -f "$W/dist$n/.cc-site-build" ]; then ok "b7b the earlier output is kept"; else bad "b7b the earlier output is gone"; fi
+if diff -qr "$W/before" "$W/dist$n" && [ ! -e "$W/.dist$n.cc-site-previous" ]; then
+  ok "b7b the earlier output is restored byte for byte before the failed build"
+else
+  bad "b7b the earlier output was lost or altered"
+fi
+
+fresh
+json content/en.json 'j.unused = "x"'; json content/ko.json 'j.unused = "x"'
+run 1 "b8 unused copy key" "copy keys the template never uses: unused" --out "$W/dist$n"
+
+fresh
+tpl '<img src="//example.invalid/probe.svg" alt="">'
+run 1 "b9 protocol-relative URL remains after rewrite" "root-relative URL remains: //example.invalid/probe.svg" --out "$W/dist$n"
+if [ ! -e "$W/dist$n" ]; then ok "b9b URL failure publishes no output"; else bad "b9b output was published"; fi
+
+fresh
+tpl "<div id='how'></div>"
+run 1 "b9c an added duplicate anchor fails the build" "duplicate id: how" --out "$W/dist$n"
+
+fresh
+out="$W/dist with spaces"
+(cd "$R" && env -u SITE_URL node scripts/build.mjs --out "$out") >"$W/concurrent1" 2>&1 & one=$!
+(cd "$R" && env -u SITE_URL node scripts/build.mjs --out "$out") >"$W/concurrent2" 2>&1 & two=$!
+wait "$one"; first=$?
+wait "$two"; second=$?
+if [ "$first" = 0 ] && [ "$second" = 0 ]; then
+  ok "b10 two builds publish to the same output"
+  run 0 "b10b concurrent output matches a third build" "compare: PASS" --compare "$out"
+  printf 'x' | dd of="$out/index.html" bs=1 seek=0 count=1 conv=notrunc status=none
+  run 1 "b11 --compare catches one changed byte" "different: index.html" --compare "$out"
+else
+  bad "b10 first concurrent build, exit $first" "$W/concurrent1"
+  bad "b10 second concurrent build, exit $second" "$W/concurrent2"
+fi
 
 echo "# build tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

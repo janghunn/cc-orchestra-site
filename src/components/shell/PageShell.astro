@@ -1,0 +1,45 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro'
+import EditionNav from './EditionNav.astro'
+import SubNav from './SubNav.astro'
+import Footer from './Footer.astro'
+import type { PageCopy } from '../../lib/copy'
+
+interface Props {
+  copy: PageCopy
+  toc?: string[]
+}
+const { copy, toc = [] } = Astro.props
+const { a, lang, urls, route, alternates, headScript } = copy
+const twin = lang === 'en' ? '/ko' + route : route + '?lang=en'
+---
+<BaseLayout
+  {lang}
+  {route}
+  {alternates}
+  {twin}
+  title={a('meta.title')}
+  description={a('meta.description')}
+  homeHref={urls.siteHref}
+  koreanFont="none"
+  fontNotice={false}
+  mainId="main"
+  bodyId="top"
+>
+  <Fragment slot="head">
+    <script is:inline set:html={headScript}></script>
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href={urls.root + 'favicon.svg'} type="image/svg+xml" />
+    {lang === 'ko' && <link rel="stylesheet" href={urls.root + 'assets/ko-font.css'} />}
+    <link rel="stylesheet" href={urls.root + 'assets/site.css'} />
+    <script is:inline src={urls.root + 'assets/site.js'} defer></script>
+  </Fragment>
+  <EditionNav slot="header-nav" {copy} />
+  <SubNav slot="subnav" {copy} {toc} />
+  <Footer slot="footer-nav" {copy} />
+  <div hidden data-site-controls
+    data-other-label={a('meta.otherLangLabel')}
+    data-other-name={a('meta.otherLangName')}
+  ></div>
+  <slot />
+</BaseLayout>

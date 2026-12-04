@@ -1,0 +1,141 @@
+---
+import DocSprite from '../figures/DocSprite.astro'
+import PageShell from '../shell/PageShell.astro'
+import { pageCopy } from '../../lib/copy'
+import ScrollRegion from '../ScrollRegion.astro'
+import Card from '../Card.astro'
+import Callout from '../Callout.astro'
+const { lang } = Astro.props
+const copy = pageCopy('doc', lang)
+const { t, a, cap, v, items, urls } = copy
+---
+<PageShell {copy} toc={["desk", "copies", "guard", "formats", "editions"]}>
+  <DocSprite />
+  <!-- 1. hero, with an "On this page" list (the top-bar links are hidden on phones) -->
+  <section class="hero" id="hero" aria-labelledby="hero-title">
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <p class="eyebrow"><Fragment set:html={t('hero.eyebrow')} /></p>
+        <h1 id="hero-title"><Fragment set:html={t('hero.h1')} /></h1>
+        <p class="lede"><Fragment set:html={t('hero.lede')} /></p>
+        <div class="btn-row hero-cta">
+          <a class="btn btn-primary" href="#desk"><Fragment set:html={t('hero.ctaPrimary')} /><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          <a class="btn btn-secondary" href={urls.siteHref}><Fragment set:html={t('hero.ctaSecondary')} /></a>
+        </div>
+      </div>
+      <nav class="gd-toc" aria-labelledby="toc-title">
+        <h2 class="gd-toc-title" id="toc-title"><Fragment set:html={t('hero.tocTitle')} /></h2>
+        <ol>
+          <li><a href="#desk"><Fragment set:html={t('meta.nav.0')} /></a></li>
+          <li><a href="#copies"><Fragment set:html={t('meta.nav.1')} /></a></li>
+          <li><a href="#guard"><Fragment set:html={t('meta.nav.2')} /></a></li>
+          <li><a href="#formats"><Fragment set:html={t('meta.nav.3')} /></a></li>
+          <li><a href="#editions"><Fragment set:html={t('meta.nav.4')} /></a></li>
+        </ol>
+      </nav>
+    </div>
+  </section>
+
+  <!-- 2. what it is: one session, one desk -->
+  <section class="section" id="desk" aria-labelledby="desk-title">
+    <div class="card">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">01</span><span class="kicker-sep"> · </span><Fragment set:html={t('desk.kicker')} /></p>
+        <h2 id="desk-title"><Fragment set:html={t('desk.h2')} /></h2>
+        <p class="sub"><Fragment set:html={t('desk.p')} /></p>
+      </div>
+      <ul class="wf-tiles">
+        {items('desk.cards').map((itemPath, index) => <Fragment><li class="wf-tile rv" style={'--i:' + index}>
+          <Card title={a(itemPath + '.title')}>
+            <span slot="icon" class="wf-tile-ico" aria-hidden="true"><svg class="ico"><use href={'#i-' + v(itemPath + '.icon')}/></svg></span>
+            <p><Fragment set:html={t(itemPath + '.text')} /></p>
+          </Card>
+        </li>
+        </Fragment>)}
+      </ul>
+    </div>
+  </section>
+
+  <!-- 3. copies: how a document moves -->
+  <section class="section" id="copies" aria-labelledby="copies-title">
+    <div class="card">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">02</span><span class="kicker-sep"> · </span><Fragment set:html={t('copies.kicker')} /></p>
+        <h2 id="copies-title"><Fragment set:html={t('copies.h2')} /></h2>
+        <p class="sub"><Fragment set:html={t('copies.p')} /></p>
+      </div>
+      <ol class="wf-manual gd-steps">
+        {items('copies.steps').map((itemPath, index) => <Fragment><li class="rv" style={'--i:' + index}><span class="gd-step-n" aria-hidden="true">{(index + 1)}</span><h3><Fragment set:html={t(itemPath + '.title')} /></h3><p><Fragment set:html={t(itemPath + '.text')} /></p></li>
+        </Fragment>)}
+      </ol>
+      <div class="callout gd-note"><Callout title={a('copies.note')}><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg></Callout></div>
+    </div>
+  </section>
+
+  <!-- 4. guard: what it refuses, then its documented limits -->
+  <section class="section" id="guard" aria-labelledby="guard-title">
+    <div class="card">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">03</span><span class="kicker-sep"> · </span><Fragment set:html={t('guard.kicker')} /></p>
+        <h2 id="guard-title"><Fragment set:html={t('guard.h2')} /></h2>
+        <p class="sub"><Fragment set:html={t('guard.p')} /></p>
+      </div>
+      <ul class="wf-tiles">
+        {items('guard.cards').map((itemPath, index) => <Fragment><li class="wf-tile rv" style={'--i:' + index}>
+          <Card title={a(itemPath + '.title')}>
+            <span slot="icon" class="wf-tile-ico" aria-hidden="true"><svg class="ico"><use href={'#i-' + v(itemPath + '.icon')}/></svg></span>
+            <p><Fragment set:html={t(itemPath + '.text')} /></p>
+          </Card>
+        </li>
+        </Fragment>)}
+      </ul>
+      <h3 class="gd-sub-title"><Fragment set:html={t('guard.limitsTitle')} /></h3>
+      <p class="gd-sub-p"><Fragment set:html={t('guard.limitsP')} /></p>
+      <ul class="wf-tips gd-tips">
+        {items('guard.limits').map((itemPath, index) => <Fragment><li class="rv" style={'--i:' + index}><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span><Fragment set:html={t(itemPath)} /></span></li>
+        </Fragment>)}
+      </ul>
+    </div>
+  </section>
+
+  <!-- 5. document types: Table 1, then the steps that stay with the user -->
+  <section class="section" id="formats" aria-labelledby="formats-title">
+    <div class="card">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">04</span><span class="kicker-sep"> · </span><Fragment set:html={t('formats.kicker')} /></p>
+        <h2 id="formats-title"><Fragment set:html={t('formats.h2')} /></h2>
+        <p class="sub"><Fragment set:html={t('formats.p')} /></p>
+      </div>
+      <ScrollRegion label={a('formats.tableCaption')}>
+        <table class="tbl" id="tbl-formats">
+          <caption><Fragment set:html={cap('formats.tableCaption')} /></caption>
+          <thead><tr>{items('formats.cols').map((itemPath, index) => <Fragment><th scope="col"><Fragment set:html={t(itemPath)} /></th></Fragment>)}</tr></thead>
+          <tbody>
+            {items('formats.rows').map((itemPath, index) => <Fragment><tr><th scope="row"><Fragment set:html={t(itemPath + '.label')} /></th><td><Fragment set:html={t(itemPath + '.text')} /></td></tr>
+            </Fragment>)}
+          </tbody>
+        </table>
+        </ScrollRegion>
+      <h3 class="gd-sub-title"><Fragment set:html={t('formats.yoursTitle')} /></h3>
+      <ul class="wf-tips gd-tips">
+        {items('formats.yours').map((itemPath, index) => <Fragment><li class="rv" style={'--i:' + index}><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span><Fragment set:html={t(itemPath)} /></span></li>
+        </Fragment>)}
+      </ul>
+    </div>
+  </section>
+
+  <!-- 6. the two editions (the comparison table is on the project page; #tbl-editions stays as an alias) -->
+  <section class="section" id="editions" aria-labelledby="editions-title">
+    <div class="card">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">05</span><span class="kicker-sep"> · </span><Fragment set:html={t('editions.kicker')} /></p>
+        <h2 id="editions-title"><Fragment set:html={t('editions.h2')} /></h2>
+        <p class="sub"><Fragment set:html={t('editions.p')} /></p>
+      </div>
+      <div class="btn-row gd-cta" id="tbl-editions">
+        <a class="btn btn-primary" href={urls.siteHref + '#compare'}><Fragment set:html={t('editions.ctaHome')} /><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+      </div>
+    </div>
+  </section>
+</div>
+</PageShell>

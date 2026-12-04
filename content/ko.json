@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "cc-orch: 한 모델 계열이 만들고 다른 계열이 확인합니다",
-    "description": "cc-orch는 코드 작업 요청을 작업 단위로 나누고, 계획·구현·검증에 Claude Code와 Codex CLI를 연결합니다. 이 페이지는 그 아키텍처를 개관합니다.",
+    "description": "cc-orch는 코드 작업 요청을 작업 단위로 나누고 계획·구현·검증에 Claude Code와 Codex CLI를 연결합니다. 이 페이지는 그 아키텍처를 개관합니다.",
     "langName": "한국어",
     "otherLangName": "English",
     "otherLangLabel": "Read this page in English",
@@ -23,8 +23,8 @@
   },
   "hero": {
     "eyebrow": "코드 작업을 위한 멀티 에이전트 harness",
-    "h1": "두 모델 계열. <em>하나가 만들고, 다른 하나가 읽습니다.</em>",
-    "lede": "cc-orch는 코드 작업 요청을 작업 단위로 나누고, 계획·구현·검증에 Claude Code와 Codex CLI를 연결합니다. 기본 모드에서는 Codex가 코드를 작성하고, Claude lead가 실제 diff를 읽으며, 별도의 Codex gate가 결과를 verify하고 review합니다.",
+    "h1": "두 모델 계열. <em>하나가 만들고 다른 하나가 읽습니다.</em>",
+    "lede": "cc-orch는 코드 작업 요청을 작업 단위로 나누고 계획·구현·검증에 Claude Code와 Codex CLI를 연결합니다. 기본 모드에서는 Codex가 코드를 작성하고 Claude lead가 실제 diff를 읽으며 별도의 Codex gate가 결과를 verify하고 review합니다.",
     "ctaPrimary": "작동 방식 보기",
     "ctaSecondary": "두 provider를 쓰는 이유",
     "stats": [
@@ -67,7 +67,7 @@
   "arch": {
     "kicker": "아키텍처",
     "h2": "하나의 작업, 네 개의 tier",
-    "p": "Tier 1은 조율하고, Tier 2는 작업 하나를 이끌고, Tier 3은 구현하고, Tier 4는 검증합니다. 위험도를 고르고 작업 하나를 실행해 보십시오.",
+    "p": "Tier 1은 조율하고 Tier 2는 작업 하나를 이끌고 Tier 3은 구현하고 Tier 4는 검증합니다. 위험도를 고르고 작업 하나를 실행해 보십시오.",
     "riskLabel": "위험도",
     "risks": {
       "trivial": "trivial",
@@ -80,12 +80,12 @@
       "t1": {
         "title": "Orchestrator",
         "chip": "Claude {{f:claude.orchestrator}}",
-        "body": "사용자와 대화하고, 요청을 작업으로 나누고, 범위·acceptance criteria·위험도를 정하고, 각 작업을 이름이 붙은 lead slot에 배정합니다. 제품 코드는 작성하지 않습니다."
+        "body": "사용자와 대화하고 요청을 작업으로 나누고 범위·acceptance criteria·위험도를 정하고 각 작업을 이름이 붙은 lead slot에 배정합니다. 제품 코드는 작성하지 않습니다."
       },
       "t2": {
         "title": "Lead",
         "slots": "alpha부터 delta까지",
-        "body": "작업 하나를 처음부터 끝까지 맡습니다. brief를 코드와 대조하고, plan을 쓰고, 실제 diff를 review하고, gate를 실행합니다."
+        "body": "작업 하나를 처음부터 끝까지 맡습니다. brief를 코드와 대조하고 plan을 쓰고 실제 diff를 review하고 gate를 실행합니다."
       },
       "t3": {
         "title": "구현",
@@ -118,15 +118,15 @@
       "‘실행’을 눌러 작업 하나가 tier를 거치는 과정을 따라가거나, ‘한 단계’로 원하는 속도에 맞춰 진행하십시오.",
       "Tier 1: orchestrator가 요청을 범위, acceptance criteria, 위험도가 담긴 brief로 만듭니다.",
       "Tier 2: lead가 brief를 코드와 대조하고 plan을 씁니다.",
-      "Tier 3: 기본적으로 Codex가 구현합니다. Claude dev는 기록된 예외에만 사용합니다. 둘 다 commit하지 않으며, commit은 lead만 합니다.",
+      "Tier 3: 기본적으로 Codex가 구현합니다. Claude dev는 기록된 예외에만 사용합니다. 둘 다 commit하지 않으며 commit은 lead만 합니다.",
       "",
       "완료: lead는 이 위험도에 필요한 모든 gate를 통과한 뒤에만 PASS를 보고합니다."
     ],
     "gateCaption": {
       "trivial": "Tier 4: trivial 작업은 Tier 4를 건너뜁니다. lead가 확인을 직접 실행하고 self-check로 보고합니다.",
-      "low": "Tier 4: Codex가 acceptance 확인을 실행하고(verify) 의미상 결함을 찾습니다(review). 두 gate는 서로 독립적이며, lead 자신의 review와도 독립적입니다.",
-      "normal": "Tier 4: Codex가 acceptance 확인을 실행하고(verify) 의미상 결함을 찾습니다(review). 두 gate는 서로 독립적이며, lead 자신의 review와도 독립적입니다.",
-      "critical": "Tier 4: 두 Codex gate가 {{f:codex.criticalGate}}(fallback {{f:codex.criticalGateFallback}})로 올라가고, {{f:claude.verifierCritical}}의 Claude verifier가 세 번째 gate로 추가됩니다."
+      "low": "Tier 4: Codex가 acceptance 확인을 실행하고(verify) 의미상 결함을 찾습니다(review). 두 gate는 서로 독립적이며 lead 자신의 review와도 독립적입니다.",
+      "normal": "Tier 4: Codex가 acceptance 확인을 실행하고(verify) 의미상 결함을 찾습니다(review). 두 gate는 서로 독립적이며 lead 자신의 review와도 독립적입니다.",
+      "critical": "Tier 4: 두 Codex gate가 {{f:codex.criticalGate}}(fallback {{f:codex.criticalGateFallback}})로 올라가고 {{f:claude.verifierCritical}}의 Claude verifier가 세 번째 gate로 추가됩니다."
     },
     "run": "실행",
     "pause": "일시정지",
@@ -136,8 +136,8 @@
     "twinTitle": "같은 흐름을 텍스트로",
     "twin": [
       "Tier 1, orchestrator ({{f:claude.orchestrator}}): brief를 쓰고 lead slot을 배정합니다.",
-      "Tier 2, lead (위험도에 따라 {{f:claude.leadLight}}, {{f:claude.leadNormal}} 또는 {{f:claude.leadCritical}}; opt-in한 세션의 critical·deep lead는 {{f:claude.leadCriticalFable}}): brief를 확인하고, plan을 쓰고, diff를 review합니다.",
-      "Tier 3, 구현: 기본은 Codex {{f:codex.implement}}이며, Claude dev {{f:claude.dev}}(fresh eyes {{f:claude.devFresh}})는 기록된 예외에만 사용합니다.",
+      "Tier 2, lead (위험도에 따라 {{f:claude.leadLight}}, {{f:claude.leadNormal}} 또는 {{f:claude.leadCritical}}; opt-in한 세션의 critical·deep lead는 {{f:claude.leadCriticalFable}}): brief를 확인하고 plan을 쓰고 diff를 review합니다.",
+      "Tier 3, 구현: 기본은 Codex {{f:codex.implement}}이며 Claude dev {{f:claude.dev}}(fresh eyes {{f:claude.devFresh}})는 기록된 예외에만 사용합니다.",
       "Tier 4, gate: trivial은 lead self-check, low와 normal은 Codex verify와 review, critical은 이 둘에 Claude verifier를 더합니다."
     ]
   },
@@ -158,7 +158,7 @@
       "normal": "Codex verify + Codex review",
       "critical": "Codex verify + Codex review + Claude verifier"
     },
-    "deepNote": "critical 작업에 deep 플래그가 붙으면 critical-xhigh profile을 선택하며, 현재 값은 {{f:claude.leadDeep}}입니다. 세션마다 opt-in할 수 있으며, 켜면 critical lead는 {{f:claude.leadCriticalFable}}, deep lead는 {{f:claude.leadDeepFable}}에서 실행됩니다. 켜지 않으면 위의 기본값이 적용되며, critical verifier는 어느 경우든 {{f:claude.verifierCritical}} 그대로입니다.",
+    "deepNote": "critical 작업에 deep 플래그가 붙으면 critical-xhigh profile을 선택하며 현재 값은 {{f:claude.leadDeep}}입니다. 세션마다 opt-in할 수 있으며 켜면 critical lead는 {{f:claude.leadCriticalFable}}, deep lead는 {{f:claude.leadDeepFable}}에서 실행됩니다. 켜지 않으면 위의 기본값이 적용되며 critical verifier는 어느 경우든 {{f:claude.verifierCritical}} 그대로입니다.",
     "codexCaption": "표 2. Codex route. 자동 route는 Fast mode를 켠 상태로 실행합니다.",
     "codexCols": [
       "모드",
@@ -203,8 +203,8 @@
     "kicker": "Gate",
     "h2": "Gate는 위험도에 따라 늘어납니다",
     "p": [
-      "trivial 작업은 lead의 self-check를 받습니다. low와 normal 작업에는 Codex verify 통과와 깨끗한 Codex review가 필요하며, 위험도 low인 문서 전용·순수 설정 변경은 review를 면제할 수 있지만 verify는 면제할 수 없습니다. critical 작업에는 Claude verifier도 필요합니다.",
-      "review finding은 도달 가능한 경로를 인용하거나 안전 class를 지목할 때만 차단합니다. 실패한 round는 코드를 작성한 lane으로 돌아가고, 전체 gate가 다시 실행됩니다. round 상한은 trivial·low·normal 작업이 {{f:roundCaps.normal}}회, critical 작업이 {{f:roundCaps.critical}}회이며, 한 round를 더 하려면 brief에 서면 승인 줄이 있어야 합니다."
+      "trivial 작업은 lead의 self-check를 받습니다. low와 normal 작업에는 Codex verify 통과와 깨끗한 Codex review가 필요하며 위험도 low인 문서 전용·순수 설정 변경은 review를 면제할 수 있지만 verify는 면제할 수 없습니다. critical 작업에는 Claude verifier도 필요합니다.",
+      "review finding은 도달 가능한 경로를 인용하거나 안전 class를 지목할 때만 차단합니다. 실패한 round는 코드를 작성한 lane으로 돌아가고 전체 gate가 다시 실행됩니다. round 상한은 trivial·low·normal 작업이 {{f:roundCaps.normal}}회, critical 작업이 {{f:roundCaps.critical}}회이며 한 round를 더 하려면 brief에 서면 승인 줄이 있어야 합니다."
     ],
     "cols": [
       "Lead self-check",
@@ -214,7 +214,7 @@
     ],
     "required": "필수",
     "notRun": "실행 안 함",
-    "caption": "그림 3. 위험도별 필수 gate. 위의 위험도 선택이 이 그림도 함께 바꾸며, 표에 같은 데이터가 있습니다.",
+    "caption": "그림 3. 위험도별 필수 gate. 위의 위험도 선택이 이 그림도 함께 바꾸며 표에 같은 데이터가 있습니다.",
     "tableCaption": "표 3. 위험도별 필수 gate."
   },
   "providers": {
@@ -259,7 +259,7 @@
         "text": "critical gate와 escalation: {{f:codex.criticalGate}}와 {{f:codex.escalate}}, 각각 Sol fallback이 있습니다"
       }
     ],
-    "crossA": "Codex가 코드를 작성하고, Claude lead가 diff를 읽습니다.",
+    "crossA": "Codex가 코드를 작성하고 Claude lead가 diff를 읽습니다.",
     "crossB": "Claude dev가 코드를 작성하면(예외), Codex gate가 그 코드를 확인합니다.",
     "note": "provider를 나누고 새 문맥에서 확인하면 공유 사각지대가 줄어듭니다. 그렇다고 오류가 서로 독립이라는 보장은 없습니다.",
     "caption": "그림 4. tier마다 각 모델 계열이 하는 일. 역할에 마우스를 올리거나 포커스하면 대응하는 역할이 보입니다."
@@ -268,7 +268,7 @@
     "kicker": "수명 주기",
     "h2": "작업 하나의 처음과 끝",
     "p": [
-      "모든 작업에는 전용 디렉터리와 전용 git 브랜치가 있습니다. commit은 하나의 agent, 곧 lead만 합니다. lead는 명시한 경로만 stage하며, 사용자의 브랜치에 commit하거나 그 위로 rebase하거나 그 안으로 merge하지 않습니다. 구현자는 작업 범위 안에 머뭅니다. 우연히 마주친 번호 붙은 TODO나 FIXME는 brief나 plan이 지목하지 않는 한 조사하거나 고치지 않으며, 보고에 언급하는 데 그칩니다.",
+      "모든 작업에는 전용 디렉터리와 전용 git 브랜치가 있습니다. commit은 하나의 agent, 곧 lead만 합니다. lead는 명시한 경로만 stage하며 사용자의 브랜치에 commit하거나 그 위로 rebase하거나 그 안으로 merge하지 않습니다. 구현자는 작업 범위 안에 머뭅니다. 우연히 마주친 번호 붙은 TODO나 FIXME는 brief나 plan이 지목하지 않는 한 조사하거나 고치지 않으며 보고에 언급하는 데 그칩니다.",
       "활성 파일에는 크기 예산이 있습니다. brief는 {{f:budgetsKiB.brief}} KiB, plan은 {{f:budgetsKiB.plan}} KiB, summary는 {{f:budgetsKiB.summary}} KiB입니다. 검사 도구 <code>orch-summary-check</code>는 summary의 gate 주장을 디스크의 verdict 파일과 대조합니다."
     ],
     "tree": [
@@ -327,11 +327,11 @@
     "cards": [
       {
         "name": "orch-gpu",
-        "text": "GPU와 이름 붙은 잠금을 점유하고, 메모리 상한을 적용하고, 유휴 점유를 경고하고, 오래된 것으로 보이는 GPU 클라이언트를 나열하고, 끝난 점유를 장부에 기록합니다. 다른 작업의 실행을 끝내지 않습니다."
+        "text": "GPU와 이름 붙은 잠금을 점유하고 메모리 상한을 적용하고 유휴 점유를 경고하고 오래된 것으로 보이는 GPU 클라이언트를 나열하고 끝난 점유를 장부에 기록합니다. 다른 작업의 실행을 끝내지 않습니다."
       },
       {
         "name": "orch-move",
-        "text": "데이터를 검증하며 다른 디스크로 옮깁니다. 계획, 복사, 검증, 링크로 교체 순서로 진행하고, 별도의 finalize 전까지 원본을 보관합니다. undo로 원래대로 복구합니다."
+        "text": "데이터를 검증하며 다른 디스크로 옮깁니다. 계획, 복사, 검증, 링크로 교체 순서로 진행하고 별도의 finalize 전까지 원본을 보관합니다. undo로 원래대로 복구합니다."
       },
       {
         "name": "orch-sudo",
@@ -343,7 +343,7 @@
       },
       {
         "name": "orch-account",
-        "text": "Claude 로그인을 수동으로 전환합니다. 자동 순환은 없습니다. 유휴 세션은 즉시 새 로그인으로 reload하고, 열린 lead가 있는 세션은 대기열에 들어갔다가 lead가 닫히고 현재 턴이 끝나면 reload합니다."
+        "text": "Claude 로그인을 수동으로 전환합니다. 자동 순환은 없습니다. 유휴 세션은 즉시 새 로그인으로 reload하고 열린 lead가 있는 세션은 대기열에 들어갔다가 lead가 닫히고 현재 턴이 끝나면 reload합니다."
       }
     ],
     "moreTitle": "그 밖의 명령",
@@ -366,11 +366,11 @@
       },
       {
         "name": "orch-model-guard",
-        "text": "라우팅과 사용량을 보여 주고, 수동 모델 고정을 설정합니다"
+        "text": "라우팅과 사용량을 보여 주고 수동 모델 고정을 설정합니다"
       },
       {
         "name": "orch-model-watch",
-        "text": "Artificial Analysis의 현재(V2) 데이터 API를 주기적으로 읽어 관리 대상 역할의 모델·effort 갱신을 제안하고, 모든 가드를 통과할 때만 적용합니다"
+        "text": "Artificial Analysis의 현재(V2) 데이터 API를 주기적으로 읽어 관리 대상 역할의 모델·effort 갱신을 제안하고 모든 가드를 통과할 때만 적용합니다"
       },
       {
         "name": "orch-archive",
@@ -404,7 +404,7 @@
       "benchmark 결과는 모델 선택에 참고합니다. 이 harness를 측정한 결과는 아닙니다.",
       "이 harness의 Bash 가드는 사고를 막기 위한 장치이며 sandbox가 아닙니다. 실제 경로로 해석한 대상이 허용된 위치 밖에 있는 파괴적 명령과, 끝나지 않는 reader로 만든 대기 루프를 거부합니다. 적용 범위의 한계는 문서로 정리되어 있습니다.",
       "기본 모드에는 Linux, bash, Python 3, Git, tmux, 로그인한 Claude Code와 Codex CLI, Claude 구독이 필요합니다. Codex 전용 모드에는 Linux, bash, Python 3.11 이상, Git, tmux, 로그인한 Codex CLI가 필요하며 Claude 설정은 필요하지 않습니다.",
-      "소스는 공개되어 있지 않으며, 이 페이지는 코드를 보여 주지 않습니다."
+      "소스는 공개되어 있지 않으며 이 페이지는 코드를 보여 주지 않습니다."
     ]
   },
   "faq": {
@@ -417,15 +417,15 @@
       },
       {
         "q": "어떤 모델을 사용합니까?",
-        "a": "Claude 쪽은 Claude Opus 5.5와 Sonnet 5.5이며, opt-in한 세션에서는 critical·deep lead에 Fable 5.2도 씁니다. Codex 쪽은 GPT-6.1 Sol, GPT-6 Astra, GPT-6 Luna입니다. 표 1과 표 2에 역할별로 정리했습니다."
+        "a": "Claude 쪽은 Claude Opus 5.5와 Sonnet 5.5이며 opt-in한 세션에서는 critical·deep lead에 Fable 5.2도 씁니다. Codex 쪽은 GPT-6.1 Sol, GPT-6 Astra, GPT-6 Luna입니다. 표 1과 표 2에 역할별로 정리했습니다."
       },
       {
         "q": "Codex만 쓸 수 있습니까?",
-        "a": "예. Codex 전용 모드는 네 tier를 모두 Codex CLI로 실행합니다. 역할마다 GPT-6.1 Sol과 GPT-6 Astra 중 하나를 고르며, 다른 모델이나 Claude로 자동 fallback하지 않습니다. 세션은 기본 모드와 Codex 전용 모드 사이를 전환할 수 있으며, 브랜치·변경 내용·작업 파일이 그대로 이어집니다. Codex 전용 모드에서는 계열 간 확인이 적용되지 않습니다."
+        "a": "예. Codex 전용 모드는 네 tier를 모두 Codex CLI로 실행합니다. 역할마다 GPT-6.1 Sol과 GPT-6 Astra 중 하나를 고르며 다른 모델이나 Claude로 자동 fallback하지 않습니다. 세션은 기본 모드와 Codex 전용 모드 사이를 전환할 수 있으며 브랜치·변경 내용·작업 파일이 그대로 이어집니다. Codex 전용 모드에서는 계열 간 확인이 적용되지 않습니다."
       },
       {
         "q": "Claude만 쓸 수 있습니까?",
-        "a": "별도의 Claude 전용 모드는 없습니다. Codex를 쓸 수 없으면 작업은 Claude dev와 Claude verifier로 fallback할 수 있으며, 보고에 degraded gate가 기록됩니다."
+        "a": "별도의 Claude 전용 모드는 없습니다. Codex를 쓸 수 없으면 작업은 Claude dev와 Claude verifier로 fallback할 수 있으며 보고에 degraded gate가 기록됩니다."
       },
       {
         "q": "남은 사용량에 따라 모델을 고릅니까?",
@@ -434,7 +434,7 @@
     ]
   },
   "footer": {
-    "facts": "이 페이지의 사실 정보는 {{f:sourceDate}} ({{f:sourceSha}}) 기준이며, 프로젝트의 정책 파일에서 가져왔습니다.",
+    "facts": "이 페이지의 사실 정보는 {{f:sourceDate}} ({{f:sourceSha}}) 기준이며 프로젝트의 정책 파일에서 가져왔습니다.",
     "privacy": "쿠키, 분석 도구, 제삼자 요청이 없습니다.",
     "linksTitle": "cc-orch가 연결하는 두 CLI",
     "links": [

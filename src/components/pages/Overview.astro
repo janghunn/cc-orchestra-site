@@ -1,0 +1,225 @@
+---
+import OverviewSprite from '../figures/OverviewSprite.astro'
+import PageShell from '../shell/PageShell.astro'
+import { pageCopy } from '../../lib/copy'
+import ProblemFigure from '../figures/ProblemFigure.astro'
+import ArchFigure from '../figures/ArchFigure.astro'
+import GatesFigure from '../figures/GatesFigure.astro'
+import ProvidersFigure from '../figures/ProvidersFigure.astro'
+import LifecycleFigure from '../figures/LifecycleFigure.astro'
+import ScrollRegion from '../ScrollRegion.astro'
+import Callout from '../Callout.astro'
+const { lang } = Astro.props
+const copy = pageCopy('overview', lang)
+const { t, a, cap, v, items } = copy
+---
+<PageShell {copy} toc={["how", "routing", "gates", "helpers", "faq"]}>
+  <OverviewSprite />
+  <!-- 1. hero -->
+  <section class="hero" id="hero" aria-labelledby="hero-title">
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <p class="eyebrow"><Fragment set:html={t('hero.eyebrow')} /></p>
+        <h1 id="hero-title"><Fragment set:html={t('hero.h1')} /></h1>
+        <p class="lede"><Fragment set:html={t('hero.lede')} /></p>
+        <div class="btn-row hero-cta">
+          <a class="btn btn-primary" href="#how"><Fragment set:html={t('hero.ctaPrimary')} /><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          <a class="btn btn-secondary" href="#providers"><Fragment set:html={t('hero.ctaSecondary')} /></a>
+        </div>
+        <dl class="stats">
+          {items('hero.stats').map((itemPath, index) => <Fragment><div class="stat"><dt><Fragment set:html={t(itemPath + '.label')} /></dt><dd><Fragment set:html={t(itemPath + '.value')} /></dd></div>
+          </Fragment>)}
+        </dl>
+      </div>
+      <div class="hero-side">
+        <div class="board" aria-hidden="true">
+          <div class="board-in">
+            <div class="board-head">
+              <span class="board-tag"><Fragment set:html={t('meta.illustrative')} /></span>
+              <span class="board-risk"><Fragment set:html={t('arch.riskLabel')} /> · <Fragment set:html={t('arch.risks.normal')} /></span>
+            </div>
+            <div class="board-body">
+              <span class="board-rail"><span class="board-fill"></span><span class="board-packet"></span></span>
+              <ol class="board-rows">
+                <li class="br fam-a"><span class="br-tier"><Fragment set:html={t('arch.tier')} /> 1</span><span class="br-main"><b><Fragment set:html={t('arch.nodes.t1.title')} /></b><span class="br-chips"><span class="br-chip"><Fragment set:html={t('arch.nodes.t1.chip')} /></span></span></span><span class="br-ok"><svg class="ico"><use href="#i-check"/></svg></span></li>
+                <li class="br fam-a"><span class="br-tier"><Fragment set:html={t('arch.tier')} /> 2</span><span class="br-main"><b><Fragment set:html={t('arch.nodes.t2.title')} /></b><span class="br-chips"><span class="br-chip"><Fragment set:html={t('providers.claudeTitle')} /> <Fragment set:html={t('arch.leadByRisk.normal')} /></span></span></span><span class="br-ok"><svg class="ico"><use href="#i-check"/></svg></span></li>
+                <li class="br fam-b"><span class="br-tier"><Fragment set:html={t('arch.tier')} /> 3</span><span class="br-main"><b><Fragment set:html={t('arch.nodes.t3.title')} /></b><span class="br-chips"><span class="br-chip"><Fragment set:html={t('arch.nodes.t3.laneMain')} /></span></span></span><span class="br-ok"><svg class="ico"><use href="#i-check"/></svg></span></li>
+                <li class="br fam-b"><span class="br-tier"><Fragment set:html={t('arch.tier')} /> 4</span><span class="br-main"><b><Fragment set:html={t('arch.nodes.t4.title')} /></b><span class="br-chips"><span class="br-chip"><Fragment set:html={t('arch.nodes.t4.verify')} /></span><span class="br-chip"><Fragment set:html={t('arch.nodes.t4.review')} /></span></span></span><span class="br-ok"><svg class="ico"><use href="#i-check"/></svg></span></li>
+              </ol>
+            </div>
+            <div class="board-foot">
+              <span class="fam-key fam-a"><Fragment set:html={t('providers.claudeTitle')} /></span>
+              <span class="fam-key fam-b"><Fragment set:html={t('providers.codexTitle')} /></span>
+            </div>
+          </div>
+        </div>
+        <button type="button" class="btn btn-ghost motion-btn" data-motion-toggle data-label-pause={a('meta.motionPause')} data-label-resume={a('meta.motionResume')}>
+          <svg class="ico ico-pause" aria-hidden="true"><use href="#i-pause"/></svg><svg class="ico ico-play" aria-hidden="true"><use href="#i-play"/></svg><span data-motion-label><Fragment set:html={t('meta.motionPause')} /></span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. the problem -->
+  <section class="section" id="problem" aria-labelledby="problem-title">
+    <div class="card split">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">01</span><span class="kicker-sep"> · </span><Fragment set:html={t('problem.kicker')} /></p>
+        <h2 id="problem-title"><Fragment set:html={t('problem.h2')} /></h2>
+        <div class="prose">
+          {items('problem.p').map((itemPath, index) => <Fragment><p><Fragment set:html={t(itemPath)} /></p>
+          </Fragment>)}
+        </div>
+      </div>
+      <ProblemFigure {copy} />
+    </div>
+  </section>
+
+  <!-- 3. architecture: Viz A -->
+  <section class="section" id="how" aria-labelledby="how-title">
+    <div class="card">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">02</span><span class="kicker-sep"> · </span><Fragment set:html={t('arch.kicker')} /></p>
+        <h2 id="how-title"><Fragment set:html={t('arch.h2')} /></h2>
+        <p class="sub"><Fragment set:html={t('arch.p')} /></p>
+      </div>
+      <ArchFigure {copy} />
+    </div>
+  </section>
+
+  <!-- 4. routing -->
+  <section class="section" id="routing" aria-labelledby="routing-title">
+    <div class="card">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">03</span><span class="kicker-sep"> · </span><Fragment set:html={t('routing.kicker')} /></p>
+        <h2 id="routing-title"><Fragment set:html={t('routing.h2')} /></h2>
+        <p class="sub"><Fragment set:html={t('routing.p')} /></p>
+      </div>
+      <div class="route-grid">
+        <div class="tcard rv">
+          <ScrollRegion label={a('routing.tableCaption')}>
+            <table class="tbl" id="tbl-routing">
+              <caption><Fragment set:html={cap('routing.tableCaption')} /></caption>
+              <thead><tr>{items('routing.cols').map((itemPath, index) => <Fragment><th scope="col"><Fragment set:html={t(itemPath)} /></th></Fragment>)}</tr></thead>
+              <tbody>
+                {items('$risks').map((itemPath, index) => <Fragment><tr data-risk-row={v(itemPath + '.id')}><th scope="row"><span class="rm" data-level={v(itemPath + '.level')} aria-hidden="true"><i></i><i></i><i></i><i></i></span><Fragment set:html={t(itemPath + '.label')} /></th><td><code>{v(itemPath + '.profile')}</code></td><td><span class="mdl fam-a">{v(itemPath + '.lead')}</span></td><td><Fragment set:html={t(itemPath + '.gateText')} /></td></tr>
+                </Fragment>)}
+              </tbody>
+            </table>
+        </ScrollRegion>
+          <p class="tnote"><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg><span><Fragment set:html={t('routing.deepNote')} /></span></p>
+        </div>
+        <div class="tcard rv">
+          <ScrollRegion label={a('routing.codexCaption')}>
+            <table class="tbl" id="tbl-codex">
+              <caption><Fragment set:html={cap('routing.codexCaption')} /></caption>
+              <thead><tr>{items('routing.codexCols').map((itemPath, index) => <Fragment><th scope="col"><Fragment set:html={t(itemPath)} /></th></Fragment>)}</tr></thead>
+              <tbody>
+                {items('routing.codexRows').map((itemPath, index) => <Fragment><tr><th scope="row"><Fragment set:html={t(itemPath + '.0')} /></th><td><span class="mdl fam-b"><Fragment set:html={t(itemPath + '.1')} /></span></td></tr>
+                </Fragment>)}
+              </tbody>
+            </table>
+        </ScrollRegion>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. gates: Viz C -->
+  <section class="section" id="gates" aria-labelledby="gates-title">
+    <div class="card split split-gates">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">04</span><span class="kicker-sep"> · </span><Fragment set:html={t('gates.kicker')} /></p>
+        <h2 id="gates-title"><Fragment set:html={t('gates.h2')} /></h2>
+        <div class="prose">
+          {items('gates.p').map((itemPath, index) => <Fragment><p><Fragment set:html={t(itemPath)} /></p>
+          </Fragment>)}
+        </div>
+      </div>
+      <GatesFigure {copy} />
+    </div>
+  </section>
+
+  <!-- 6. two providers: Viz B -->
+  <section class="section" id="providers" aria-labelledby="providers-title">
+    <div class="card">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">05</span><span class="kicker-sep"> · </span><Fragment set:html={t('providers.kicker')} /></p>
+        <h2 id="providers-title"><Fragment set:html={t('providers.h2')} /></h2>
+        <p class="sub"><Fragment set:html={t('providers.p')} /></p>
+      </div>
+      <ProvidersFigure {copy} />
+      <div class="callout rv"><Callout title={a('providers.note')}><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg></Callout></div>
+    </div>
+  </section>
+
+  <!-- 7. lifecycle -->
+  <section class="section" id="lifecycle" aria-labelledby="lifecycle-title">
+    <div class="card split">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">06</span><span class="kicker-sep"> · </span><Fragment set:html={t('lifecycle.kicker')} /></p>
+        <h2 id="lifecycle-title"><Fragment set:html={t('lifecycle.h2')} /></h2>
+        <div class="prose">
+          {items('lifecycle.p').map((itemPath, index) => <Fragment><p><Fragment set:html={t(itemPath)} /></p>
+          </Fragment>)}
+        </div>
+      </div>
+      <LifecycleFigure {copy} />
+    </div>
+  </section>
+
+  <!-- 8. helpers -->
+  <section class="section" id="helpers" aria-labelledby="helpers-title">
+    <div class="card">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">07</span><span class="kicker-sep"> · </span><Fragment set:html={t('helpers.kicker')} /></p>
+        <h2 id="helpers-title"><Fragment set:html={t('helpers.h2')} /></h2>
+        <p class="sub"><Fragment set:html={t('helpers.p')} /></p>
+      </div>
+      <ul class="hcards">
+        {items('helpers.cards').map((itemPath, index) => <Fragment><li class="hcard rv" style={'--i:' + index}>
+          <span class="hcard-ico" aria-hidden="true"><svg class="ico"><use href={'#i-' + v(itemPath + '.name')}/></svg></span>
+          <h3><code><Fragment set:html={t(itemPath + '.name')} /></code></h3>
+          <p><Fragment set:html={t(itemPath + '.text')} /></p>
+        </li>
+        </Fragment>)}
+      </ul>
+      <h3 class="more-title rv"><Fragment set:html={t('helpers.moreTitle')} /></h3>
+      <ul class="cmds rv">
+        {items('helpers.more').map((itemPath, index) => <Fragment><li><code><Fragment set:html={t(itemPath + '.name')} /></code><span><Fragment set:html={t(itemPath + '.text')} /></span></li>
+        </Fragment>)}
+      </ul>
+    </div>
+  </section>
+
+  <!-- 9. limits -->
+  <section class="section" id="limits" aria-labelledby="limits-title">
+    <div class="card">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">08</span><span class="kicker-sep"> · </span><Fragment set:html={t('limits.kicker')} /></p>
+        <h2 id="limits-title"><Fragment set:html={t('limits.h2')} /></h2>
+      </div>
+      <ul class="limits">
+        {items('limits.items').map((itemPath, index) => <Fragment><li class="rv" style={'--i:' + index}><svg class="ico" aria-hidden="true"><use href="#i-not"/></svg><span><Fragment set:html={t(itemPath)} /></span></li>
+        </Fragment>)}
+      </ul>
+    </div>
+  </section>
+
+  <!-- 10. FAQ -->
+  <section class="section" id="faq" aria-labelledby="faq-title">
+    <div class="card">
+      <div class="section-head rv">
+        <p class="kicker"><span class="disc">09</span><span class="kicker-sep"> · </span><Fragment set:html={t('faq.kicker')} /></p>
+        <h2 id="faq-title"><Fragment set:html={t('faq.h2')} /></h2>
+      </div>
+      <div class="faq rv">
+        {items('faq.items').map((itemPath, index) => <Fragment><details class="faq-item" open={index === 0}>
+          <summary><span><Fragment set:html={t(itemPath + '.q')} /></span><span class="faq-ico" aria-hidden="true"></span></summary>
+          <p><Fragment set:html={t(itemPath + '.a')} /></p>
+        </details>
+        </Fragment>)}
+      </div>
+    </div>
+  </section>
+</PageShell>

@@ -1,0 +1,28 @@
+---
+import FigureFrame from '../FigureFrame.astro'
+const { copy } = Astro.props
+const { t, cap, items } = copy
+---
+<div class="figure wf-fig rv">
+  <FigureFrame id="fig-pipeline">
+    <div class="wf-panel">
+      <h3 class="wf-panel-title"><Fragment set:html={t('flows.pipeline.title')} /></h3>
+      <ol class="wf-steps wf-steps-5">
+        {items('flows.pipeline.steps').map((itemPath, index) => <Fragment><li class="wf-step" style={'--i:' + index}><span class="wf-step-ico" aria-hidden="true"><svg class="ico"><use href={'#i-pipe-' + (index + 1)}/></svg></span><span class="wf-step-label"><Fragment set:html={t(itemPath + '.label')} /></span><span class="wf-step-text"><Fragment set:html={t(itemPath + '.text')} /></span></li>
+        </Fragment>)}
+      </ol>
+      <p class="wf-manual-note"><svg class="ico" aria-hidden="true"><use href="#i-hand"/></svg><span><Fragment set:html={t('flows.pipeline.manual')} /></span></p>
+    </div>
+    <Fragment slot="caption"><Fragment set:html={cap('flows.pipeline.caption')} /></Fragment>
+    <Fragment slot="twin">
+      <details class="twin" data-twin>
+        <summary><Fragment set:html={t('meta.textTwin')} /></summary>
+        <h3><Fragment set:html={t('flows.pipeline.twinTitle')} /></h3>
+        <ol>
+          {items('flows.pipeline.steps').map((itemPath, index) => <Fragment><li><strong><Fragment set:html={t(itemPath + '.label')} /></strong> — <Fragment set:html={t(itemPath + '.text')} /></li>
+          </Fragment>)}
+        </ol>
+      </details>
+    </Fragment>
+  </FigureFrame>
+</div>

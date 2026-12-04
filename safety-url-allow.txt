@@ -12,3 +12,6 @@ https://github.com/openai/codex
 https://s-core.co.kr/company/font2/
 # SVG namespace identifier (not fetched)
 http://www.w3.org/2000/svg
+# Geist font licence URLs
+https://github.com/vercel/geist-font
+https://openfontlicense.org

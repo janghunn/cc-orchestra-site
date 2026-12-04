@@ -1,0 +1,24 @@
+---
+interface Props {
+  title: string
+  tone?: 'note' | 'caution'
+  id?: string
+}
+const { title, tone = 'note', id } = Astro.props
+const locals = Astro.locals as { paperKitCalloutCount?: number }
+if (id === undefined) locals.paperKitCalloutCount = (locals.paperKitCalloutCount ?? 0) + 1
+const headingId = id === undefined ? `pk-callout-heading-${locals.paperKitCalloutCount}` : `${id}-heading`
+---
+<aside {id} aria-labelledby={headingId} data-tone={tone} class="pk-callout space-y-3">
+  <h3 id={headingId} class="text-xl font-semibold">{title}</h3>
+  <slot />
+</aside>
+<style>
+  .pk-callout {
+    padding: var(--spacing-4);
+    border: var(--border-hairline) solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+  }
+  .pk-callout[data-tone="caution"] { border-color: var(--color-warning); }
+</style>

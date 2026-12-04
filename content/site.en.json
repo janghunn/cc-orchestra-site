@@ -1,5 +1,9 @@
 {
   "site": {
+    "brand": "cc-orchestra",
+    "skip": "Skip to content",
+    "theme": "Dark theme",
+    "fontLicences": "Font licences",
     "homeLabel": "cc-orchestra home",
     "edsLabel": "Editions",
     "orch": "cc-orch",

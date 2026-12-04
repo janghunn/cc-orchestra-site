@@ -1,5 +1,9 @@
 # Design system (short)
 
+> Superseded by paper-kit in T421.
+> This document describes the design at revision `993d62b`.
+> See the T421 design-stack plan for the paper-kit migration.
+
 The site uses the house identity **Paper & Lamp**: warm paper and off-white cards in light mode, a separately designed warm lamplight palette in dark mode, one accent per project plus one comparison colour, numbered section cards, one takeaway band per page, 44 px targets, no gradients and no shadows. `src/css/tokens.css` is the kit's token file; `src/css/base.css` and `src/css/site.css` follow the kit's `base.css`, `components.css` and `landing.css` rule shapes, adapted to this site's class names. `src/js/kit.js` is the site's own controller (theme, language links, reveal, motion), not the kit script.
 
 ## Tokens

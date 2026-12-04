@@ -1,29 +1,13 @@
-/* cc-orchestra-site / head.js: inlined by the build as the first element of <head> on every page.
-   1. Pre-paint theme (kit theme-init.html, variant "system"): the saved choice, else the OS setting.
-   2. Saved "Pause motion" choice, applied before first paint so nothing starts moving.
-   3. EN pages only (the build drops the marked block on KO pages): "?lang=en" records English and never
-      redirects; otherwise a saved Korean choice sends the visitor to the page's KO twin (keeping the
-      #hash). The build replaces the string after the @ko-target marker with that page's twin URL, the
-      same relative URL as the page's language toggle (ko/ on the project page, ../../ko/cc-orch/workflow/
-      on the workflow page).
-   4. KO pages only (the build drops the marked block on EN pages): first visit renders in the metric-matched
-      fallback and fetches both S-Core Dream faces after the load event, then switches in one step
-      (html.ko-font, see ko-font.css); later visits switch before first paint.
-   5. Project pages only (the build drops the marked block elsewhere): the overview used to be the site root, so
-      an old address such as /#how or /ko/#faq is forwarded to the overview (cc-orch/ next to this page),
-      keeping ?query and #hash, at load and on a later hash change. The build writes the ids to forward over the [] after the @old-ids marker:
-      every id of the rendered overview that the project page does not use itself, so #main, #editions,
-      #compare and the project page's other ids are never forwarded. */
+/* Pre-paint preferences and route handling. The build includes only the blocks needed by the page. */
 (function (d, w) {
-  var r = d.documentElement, t = null, m;
-  try { t = w.localStorage.getItem("ppk-theme"); } catch (e) {}
-  if (t !== "light" && t !== "dark") {
-    m = r.getAttribute("data-theme-default") || "system";
-    t = m === "light" || m === "dark" ? m
-      : (w.matchMedia && w.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-  }
-  r.setAttribute("data-theme", t);
-  try { if (w.localStorage.getItem("ppk-motion") === "off") r.classList.add("motion-off"); } catch (e) {}
+  try {
+    var saved = w.localStorage.getItem("paper-kit-theme");
+    var legacy = w.localStorage.getItem("ppk-theme");
+    if (saved === null && (legacy === "light" || legacy === "dark")) {
+      w.localStorage.setItem("paper-kit-theme", legacy);
+    }
+    if (w.localStorage.getItem("ppk-motion") === "off") d.documentElement.classList.add("motion-off");
+  } catch (e) {}
 }(document, window));
 /* @project-only */
 (function (w) {
@@ -48,7 +32,7 @@
 /* @end-en-only */
 /* @ko-only */
 (function (d, w) {
-  var r = d.documentElement, K = "ppk-kofont";
+  var r = d.documentElement, K = "cc-kofont";
   function on() {
     r.classList.add("ko-font");
     try { w.localStorage.setItem(K, "1"); } catch (e) {}

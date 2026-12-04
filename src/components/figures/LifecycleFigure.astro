@@ -1,0 +1,20 @@
+---
+import FigureFrame from '../FigureFrame.astro'
+const { copy } = Astro.props
+const { t, cap, items } = copy
+---
+<div class="figure rv">
+  <FigureFrame id="fig-lifecycle">
+    <div class="tree-panel">
+      <div class="tree-head">
+        <span class="tree-root"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg><code><Fragment set:html={t('lifecycle.tree.0.0')} /></code></span>
+        <span class="tree-branch"><svg class="ico" aria-hidden="true"><use href="#i-branch"/></svg><code><Fragment set:html={t('lifecycle.branch')} /></code></span>
+      </div>
+      <ul class="tree">
+        {items('lifecycle.tree').map((itemPath, index) => <Fragment>{!(index === 0) ? <Fragment><li style={'--i:' + index}><code class="tree-name"><Fragment set:html={t(itemPath + '.0')} /></code><span class="tree-note"><Fragment set:html={t(itemPath + '.1')} /></span></li>
+        </Fragment> : null}</Fragment>)}
+      </ul>
+    </div>
+    <Fragment slot="caption"><Fragment set:html={cap('lifecycle.caption')} /></Fragment>
+  </FigureFrame>
+</div>

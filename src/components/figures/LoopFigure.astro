@@ -1,0 +1,47 @@
+---
+import FigureFrame from '../FigureFrame.astro'
+const { copy } = Astro.props
+const { t, a, cap, items } = copy
+---
+<div class="figure">
+  <FigureFrame id="fig-loop" chip={a('meta.illustrative')}>
+    <div class="stage wf-loop rv" data-viz-loop data-interval="1600" data-label-run={a('loop.run')} data-label-pause={a('loop.pause')}>
+
+      <div class="loop-ring">
+        <ol class="loop-nodes">
+          {items('loop.stages').map((itemPath, index) => <Fragment><li class={'loop-node' + (index === 0 ? ' is-active' : '')} data-loop-node data-cap={a('loop.stageLabel') + ' ' + (index + 1) + ': ' + a(itemPath + '.title') + ' — ' + a(itemPath + '.text')} aria-current={index === 0 ? "step" : undefined}>
+            <span class="loop-ico" aria-hidden="true"><svg class="ico"><use href={'#i-stage-' + (index + 1)}/></svg></span>
+            <span class="loop-head-txt"><span class="loop-num"><Fragment set:html={t('loop.stageLabel')} /> {(index + 1)}</span><span class="loop-title"><Fragment set:html={t(itemPath + '.title')} /></span></span>
+            <span class="loop-text"><Fragment set:html={t(itemPath + '.text')} /></span>
+            <span class="loop-chips">{items(itemPath + '.chips').map((itemPath2, index2) => <Fragment><span class="loop-chip"><svg class="ico" aria-hidden="true"><use href="#i-message"/></svg><Fragment set:html={t(itemPath2)} /></span></Fragment>)}</span>
+            <span class="loop-conn" aria-hidden="true"></span>
+          </li>
+          </Fragment>)}
+        </ol>
+        <span class="loop-ret" aria-hidden="true"><span class="loop-ret-badge"><svg class="ico"><use href="#i-loop"/></svg></span></span>
+        <span class="loop-hand" aria-hidden="true"></span>
+        <span class="loop-hub" aria-hidden="true"><span class="loop-hub-label"><Fragment set:html={t('loop.stageLabel')} /></span><span class="loop-hub-num" data-loop-num>1</span></span>
+        <span class="loop-back" aria-hidden="true"><svg class="ico"><use href="#i-loop"/></svg></span>
+      </div>
+      <div class="flow-foot">
+        <p class="flow-cap" data-loop-caption role="status" aria-live="polite"><Fragment set:html={t('loop.stageLabel')} /> 1: <Fragment set:html={t('loop.stages.0.title')} /> — <Fragment set:html={t('loop.stages.0.text')} /></p>
+        <div class="flow-ctl">
+          <button type="button" class="btn btn-primary" data-loop-run><svg class="ico ico-play" aria-hidden="true"><use href="#i-play"/></svg><svg class="ico ico-pause" aria-hidden="true"><use href="#i-pause"/></svg><span data-loop-run-label><Fragment set:html={t('loop.run')} /></span></button>
+          <button type="button" class="btn btn-secondary" data-loop-step><svg class="ico" aria-hidden="true"><use href="#i-step"/></svg><Fragment set:html={t('loop.step')} /></button>
+          <button type="button" class="btn btn-ghost" data-loop-reset><svg class="ico" aria-hidden="true"><use href="#i-reset"/></svg><Fragment set:html={t('loop.reset')} /></button>
+        </div>
+      </div>
+    </div>
+    <Fragment slot="caption"><Fragment set:html={cap('loop.caption')} /></Fragment>
+    <Fragment slot="twin">
+      <details class="twin" data-twin>
+        <summary><Fragment set:html={t('meta.textTwin')} /></summary>
+        <h3><Fragment set:html={t('loop.twinTitle')} /></h3>
+        <ol>
+          {items('loop.stages').map((itemPath, index) => <Fragment><li><strong><Fragment set:html={t(itemPath + '.title')} /></strong> — <Fragment set:html={t(itemPath + '.text')} /><ul class="twin-chips">{items(itemPath + '.chips').map((itemPath2, index2) => <Fragment><li><Fragment set:html={t(itemPath2)} /></li></Fragment>)}</ul></li>
+          </Fragment>)}
+        </ol>
+      </details>
+    </Fragment>
+  </FigureFrame>
+</div>

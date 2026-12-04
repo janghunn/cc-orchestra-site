@@ -1,4 +1,7 @@
 node_modules/
-dist/
+/dist/
+.astro/
+.*.cc-site-lock
+.*.cc-site-previous/
 .lighthouse/
 *.log
