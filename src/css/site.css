@@ -25,7 +25,8 @@
   --fs-md: var(--text-lg);
   --lh: var(--leading-body);
   --lh-tight: var(--leading-tight);
-  --measure: 72ch;
+  /* em = former ch × Geist '0' advance. */
+  --measure: 47.74em;
   --r-s: var(--radius-sm);
   --r: var(--radius-md);
   --card-r: var(--radius-card);
@@ -66,13 +67,23 @@ html[lang="ko"] {
   --font-mono: "Geist Mono", var(--font-ko), monospace;
 }
 
-/* Measured from the variable Geist files at weight 400 against Liberation Sans and Mono. */
+/* Measured from Geist at weight 400 and 700 against Liberation Sans and Mono. */
 @font-face {
   font-family: "Geist Fallback";
+  font-weight: 100 599;
   src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("LiberationSans-Regular"), local("Arimo");
   size-adjust: 104.74%;
   ascent-override: 95.96%;
   descent-override: 28.17%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Geist Fallback";
+  font-weight: 600 1000;
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("LiberationSans-Bold"), local("Arimo Bold"), local("Arimo-Bold");
+  size-adjust: 103.67%;
+  ascent-override: 96.94%;
+  descent-override: 28.46%;
   line-gap-override: 0%;
 }
 @font-face {
@@ -303,7 +314,7 @@ html[lang="ko"] .kicker { letter-spacing: 0; }
 .section-head:has(> .kicker .disc) > .kicker { padding-top: .2em; }
 .section-head:has(> .kicker .disc) > h2 { min-height: calc(var(--disc) - 1.6em); }
 .section-head h2 { margin-bottom: var(--s3); }
-.sub { max-width: 60ch; margin: 0; color: var(--muted); font-size: var(--fs-md); line-height: 1.55; }
+.sub { max-width: 39.78em; margin: 0; color: var(--muted); font-size: var(--fs-md); line-height: 1.55; }
 .prose { max-width: var(--measure); }
 .prose p { margin-bottom: 1.1em; }
 
@@ -461,12 +472,12 @@ html[lang="ko"] .kicker { letter-spacing: 0; }
 }
 .hero h1 {
   margin: var(--s3) 0 var(--s4);
-  max-width: 17ch;
+  max-width: 11.78em;
   font: 700 clamp(2.2rem, 1.25rem + 3vw, 3.5rem)/1.08 var(--font-body);
   letter-spacing: -.012em;
 }
-html[lang="ko"] .hero h1 { max-width: 18ch; font-weight: 700; line-height: 1.25; letter-spacing: 0; }
-.hero .lede { margin: 0; max-width: 62ch; font-size: clamp(1rem, .95rem + .25vw, 1.15rem); line-height: 1.55; }
+html[lang="ko"] .hero h1 { max-width: 12.47em; font-weight: 700; line-height: 1.25; letter-spacing: 0; }
+.hero .lede { margin: 0; max-width: 41.11em; font-size: clamp(1rem, .95rem + .25vw, 1.15rem); line-height: 1.55; }
 .hero-cta { margin-top: var(--s4); }
 /* phones: one button per row, so the row never sits on a wrap boundary (no reflow when a font swaps) */
 @media (max-width: 479px) { .hero-cta { flex-direction: column; } .hero-cta .btn { width: 100%; } }
@@ -1968,16 +1979,16 @@ html[lang="ko"] .hero h1 { max-width: 18ch; font-weight: 700; line-height: 1.25;
 .gd .gd-step-n { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent-tint); color: var(--accent-strong); font: 900 1.125rem/1 var(--font-sans); }
 .gd .gd-note { max-width: none; }
 .gd .gd-sub-title { margin: var(--sp-7) 0 var(--sp-2); font-size: 1.125rem; line-height: 1.3; }
-.gd .gd-sub-p { max-width: 60ch; margin: 0 0 var(--sp-4); color: var(--muted); font-size: var(--fs-sm); line-height: 1.55; }
+.gd .gd-sub-p { max-width: 39.78em; margin: 0 0 var(--sp-4); color: var(--muted); font-size: var(--fs-sm); line-height: 1.55; }
 @media (min-width: 1024px) { .gd .gd-tips { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .gd .gd-pair { margin-top: var(--sp-5); }
 @media (min-width: 640px) { .gd .gd-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); } }
-.gd .gd-closing { max-width: 60ch; margin: var(--sp-5) 0 0; font-size: var(--fs-base); line-height: 1.55; }
+.gd .gd-closing { max-width: 39.78em; margin: var(--sp-5) 0 0; font-size: var(--fs-base); line-height: 1.55; }
 .gd .gd-cta { margin-top: var(--sp-5); }
 
 /* Project landing page */
 .pj-hero { max-width: 62rem; }
-.pj-hero h1 { max-width: 22ch; }
+.pj-hero h1 { max-width: 15.25em; }
 .pj-eds { display: grid; gap: var(--sp-4); }
 @media (min-width: 1024px) { .pj-eds { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .pj-ed { display: flex; min-width: 0; }

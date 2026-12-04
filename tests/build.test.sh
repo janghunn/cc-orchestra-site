@@ -122,9 +122,24 @@ assert "MutationObserver" in js and "color-scheme" in js and "data-theme" in js
 assert not re.search(r"theme\.setAttribute\(['\"]aria-label", (repo / "src/js/language.js").read_text())
 css = (out / "assets/site.css").read_text()
 assert "var(--font-ko)" in css and "Korean Fallback" not in css
-for family, adjust in (("Geist Fallback", "104.74%"), ("Geist Mono Fallback", "99.98%")):
-    face = re.search(r'@font-face\s*\{[^}]*font-family:\s*["\']?' + family + r'["\']?;[^}]*}', css)[0]
-    assert "local(" in face and "url(" not in face and re.search(r"size-adjust:\s*" + adjust, face)
+assert not re.search(r"\d+ch\b", css), "font-dependent widths can shift at the Geist switch"
+
+def font_faces(family):
+    return [
+        face for face in re.findall(r"@font-face\s*\{([^}]*)}", css)
+        if re.search(r"font-family:\s*['\"]?" + re.escape(family) + r"['\"]?;", face)
+    ]
+
+sans_faces = font_faces("Geist Fallback")
+assert len(sans_faces) == 2, "Geist needs separate regular and bold fallback faces"
+for weight, adjust in (("100 599", "104.74%"), ("600 1000", "103.67%")):
+    matches = [face for face in sans_faces if re.search(r"font-weight:\s*" + weight + r"\s*;", face)]
+    assert len(matches) == 1, weight
+    assert "local(" in matches[0] and "url(" not in matches[0]
+    assert re.search(r"size-adjust:\s*" + re.escape(adjust), matches[0]), weight
+mono_faces = font_faces("Geist Mono Fallback")
+assert len(mono_faces) == 1 and "local(" in mono_faces[0] and "url(" not in mono_faces[0]
+assert re.search(r"size-adjust:\s*99\.98%", mono_faces[0])
 mobile_tabs = re.search(r"@media\s*\(max-width:\s*479px\)\s*\{\s*((?:nav)?\.sn-pages ul)\s*\{([^}]+)\}", css)
 assert mobile_tabs and all(re.search(rule, mobile_tabs[2]) for rule in (
     r"gap:\s*var\(--s1\)", r"padding-inline:\s*6px", r"scroll-padding-inline:\s*6px"
