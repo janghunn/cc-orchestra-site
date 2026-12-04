@@ -176,9 +176,15 @@ for lang in ("", "ko"):
         )
 hero = re.search(r'(?:^|})\s*\.hero\s*\{([^}]+)\}', css, re.MULTILINE)[1]
 assert "background" not in hero and "border-bottom" in hero
+assert any(
+    "h1 em" in [selector.strip() for selector in selectors.split(",")]
+    and re.search(r"(?:^|;)\s*font-style:\s*normal(?:;|$)", declarations)
+    and re.search(r"(?:^|;)\s*color:\s*var\(--accent\)(?:;|$)", declarations)
+    for selectors, declarations in re.findall(r"([^{}]+)\{([^{}]+)\}", css)
+), "hero emphasis must be upright and use the accent alias"
 PY_OUTPUT
 then
-  ok "b0b deferred font routing, mobile tab clearance, footer links, pressed-state label, and hero frame"
+  ok "b0b deferred font routing, mobile tab clearance, footer links, pressed-state label, hero frame, and hero emphasis"
 else
   bad "b0b output regressed"
 fi

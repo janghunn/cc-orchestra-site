@@ -219,7 +219,7 @@ h1, h2, h3, h4 { margin: 0; color: var(--ink); font-weight: 700; line-height: va
 h2 { font: 700 clamp(1.4rem, 1rem + 1.3vw, 1.9rem)/1.15 var(--font-body); letter-spacing: -.005em; }
 h3 { font: 700 clamp(1.08rem, .95rem + .4vw, 1.25rem)/1.3 var(--font-body); }
 html[lang="ko"] :is(h1, h2, h3) { letter-spacing: 0; line-height: 1.35; }
-h2 em { font-style: normal; color: var(--accent); }
+h1 em, h2 em { font-style: normal; color: var(--accent); }
 small { font-size: var(--fs-xs); }
 code, kbd, pre, samp { font-family: var(--font-mono); font-size: .88em; }
 :not(pre) > code {
