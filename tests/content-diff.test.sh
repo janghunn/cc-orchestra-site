@@ -7,7 +7,7 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/cc-content-test.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 node scripts/build.mjs --out "$work/pristine" > "$work/build.log" 2>&1 || { cat "$work/build.log"; exit 1; }
 python3 scripts/content_diff.py "$work/pristine" > "$work/pass.log" || { cat "$work/pass.log"; exit 1; }
-rg '^CONTENT-DIFF: PASS ' "$work/pass.log"
+grep -E '^CONTENT-DIFF: PASS ' "$work/pass.log"
 
 python3 - "$work" <<'PY'
 from pathlib import Path
