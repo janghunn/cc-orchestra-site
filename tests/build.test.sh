@@ -44,6 +44,8 @@ PAPER_KIT_BASE=/external-prefix run 0 "b0 unmodified copy builds with an inherit
 if python3 - "$W/dist$n" "$R" <<'PY_OUTPUT'
 import re
 import sys
+import json
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -94,7 +96,8 @@ class Shell(HTMLParser):
             self.footer = False
 
 for lang in ("en", "ko"):
-    for route in ("", "cc-orch", "cc-orch/workflow", "cc-orch/guide", "cc-doc"):
+    for route, copy_name in (("", "project"), ("cc-orch", ""), ("cc-orch/workflow", "workflow"),
+                             ("cc-orch/guide", "guide"), ("cc-doc", "doc")):
         page = out / ("ko" if lang == "ko" else "") / route / "index.html"
         html = page.read_text()
         shell = Shell()
@@ -107,6 +110,11 @@ for lang in ("en", "ko"):
         assert shell.credit == (lang == "ko"), page
         assert len(shell.theme) == 1 and "aria-label" not in shell.theme[0], page
         assert shell.theme[0].get("aria-pressed") == "false", page
+        meta = json.loads((repo / "content" / f"{copy_name + '.' if copy_name else ''}{lang}.json").read_text())["meta"]
+        lang_link = re.search(r'<a\b[^>]*data-pk="lang-link"[^>]*><span>([^<]+)</span>'
+                              r'<span class="vh" lang="en"> \(([^<]+)\)</span></a>', html)
+        assert lang_link and tuple(map(unescape, lang_link.groups())) == (
+            meta["otherLangName"], meta["otherLangLabel"]), f"{page}: missing static language link name"
         assert ("assets/ko-font.css" in html) == (lang == "ko"), page
         assert ('400 1em "SCDream"' in html) == (lang == "ko"), page
         assert ('700 1em "SCDream"' in html) == (lang == "ko"), page
@@ -232,11 +240,64 @@ check(all(re.search(pattern, figure) for pattern in
           (r"border:\s*0", r"background:\s*transparent", r"box-shadow:\s*none")),
       "the figure card must share the section frame")
 
+def media(width, selector, declarations, bound="min"):
+    match = re.search(r"@media\s*\(" + bound + r"-width:" + str(width) + r"px\)\s*\{\s*" +
+                      re.escape(selector) + r"\{([^}]+)\}", css)
+    return match and all(item in match[1] for item in declarations)
+
+def columns(count):
+    return f"grid-template-columns:repeat({count},minmax(0,1fr))"
+
+check("grid-template-columns:minmax(0,1fr)" in rule(".cmp.gd-pair") and
+      media(860, ".cmp.gd-pair", (columns(2),)), "B1: guide gains and costs need equal tracks from 860px")
+check("margin-top:var(--sp-6)" in rule("#compare .gd-pair,.gd-closing"),
+      "B2: guide comparison panels need 32px of spacing above and below")
+check(all(value in rule(".gd-sub-title") for value in ("margin:var(--s5)", "font-size:var(--fs-md)")),
+      "B3: step headings need the h3 size and 40px top margin")
+check(media(640, ".gd-steps", (columns(2),)) and media(1024, ".gd-steps", (columns(4),)) and
+      media(760, "#guard .wf-tiles", (columns(3),)) and media(1024, ".wf-tiles", (columns(4),)) and
+      "grid-column:span 2" not in rule(".wf-tile:nth-child(n+9)"), "B4: card grids need even tracks")
+check("border:2px solid var(--line)" in rule(".gd-toc") and
+      "font-size:var(--fs-xs)" in rule(".gd-toc-title") and "min-height:44px" in rule(".gd-toc a"),
+      "B5: hero TOCs need a frame, small heading and full-size links")
+check("min-width:36rem" in rule("#tbl-routing") and
+      all(value in rule("#tbl-routing tbody th") for value in ("white-space:nowrap", "overflow-wrap:normal")),
+      "B6: give routing columns room and keep risk labels intact")
+pill_rule = rule('header[data-pk=site-header] .pk-pill')
+check(all(value in pill_rule for value in ("color:var(--ink)", "font-size:var(--fs-sm)", "font-weight:600")),
+      "B7: theme and language pills need shared typography")
+check(media(479, "#main", ("padding-top:0",), "max") and
+      "#main{padding-top:0}.hero{padding-top:var(--sp-6)" in css,
+      "B8: the main and hero need a combined 32px top pad on mobile")
+check("border:2px solid var(--line)" in rule(".wf-manual li") and
+      "border:2px dashed var(--control)" in rule(".board-tag"),
+      "B9: use solid step cards and keep the Illustrative badge dashed")
+check(media(640, ".stage.wf-loop", ("padding:0", "border:0"), "max"),
+      "B10: remove the workflow loop middle frame on mobile")
+
+for locale in ("", "ko"):
+    guide = (dist / locale / "cc-orch/guide/index.html").read_text()
+    overview = (dist / locale / "cc-orch/index.html").read_text()
+    doc = (dist / locale / "cc-doc/index.html").read_text()
+    for section_id in ("compare", "costs"):
+        section = re.search(rf'<section\b[^>]*id="{section_id}"[^>]*>(.*?)</section>', guide, re.S)[1]
+        check('class="cmp gd-pair"' in section and section.count('class="cmp-card') == 2,
+              f"B1/B2: {locale}/{section_id} must use the shared grid and keep both cards")
+    for html, section_id in ((guide, "files"), (doc, "guard"), (doc, "formats")):
+        section = re.search(rf'<section\b[^>]*id="{section_id}"[^>]*>(.*?)</section>', html, re.S)[1]
+        check('<h3 class="gd-sub-title">' in section, f"B3: {locale}/{section_id} must retain the step heading")
+    for html in (guide, doc):
+        toc = re.search(r'<nav\b[^>]*class="gd-toc"[^>]*>.*?</nav>', html, re.S)[0]
+        check(toc.count('<li>') == 5, f"B5: {locale} hero TOCs must keep all five links")
+    check(bool(re.search(r'<div\b[^>]*class="pk-scroll-region[^>]*role="region"[^>]*tabindex="0"[^>]*>\s*'
+                         r'<table\b[^>]*id="tbl-routing"', overview)),
+          f"B6: {locale} routing table needs a keyboard-accessible horizontal scroll region")
+
 if problems:
     sys.exit("\n".join(problems))
 PY_LAYOUT
 then
-  ok "b0c responsive edition cards, separate page rows, plain fit lists, and single figure frames"
+  ok "b0c landing layout, single figure frames, and gate regressions B1–B10"
 else
   bad "b0c landing or figure layout regressed"
 fi
@@ -291,10 +352,14 @@ fresh
 run 1 "b6 constructor is an unknown argument" "unknown argument: constructor" constructor "$W/dist$n"
 
 # a built output, then a shared copy with an extra top-level key in both languages: the build fails and the output stays
+backup_owner() {
+  node -p 'require("node:crypto").createHash("sha256").update(process.argv[1]).digest("hex")' "$1"
+}
 fresh; run 0 "b7a unmodified copy builds into the output" "build: OK" --out "$W/dist$n"
 cp -R "$W/dist$n" "$W/before"
 json content/site.en.json 'j.extra = "x"'; json content/site.ko.json 'j.extra = "x"'
 # Simulate a process stopping between the two publication renames.
+backup_owner "$W/dist$n" > "$W/dist$n/.cc-site-previous-owner"
 mv "$W/dist$n" "$W/.dist$n.cc-site-previous"
 run 1 "b7 an extra top-level key in content/site.*.json fails the build" "top-level keys other than site, _claims, _nonclaims: extra" --out "$W/dist$n"
 if diff -qr "$W/before" "$W/dist$n" && [ ! -e "$W/.dist$n.cc-site-previous" ]; then
@@ -304,17 +369,115 @@ else
 fi
 
 fresh
+out="$W/dist$n"
+previous="$W/.dist$n.cc-site-previous"
+run 0 "b7c the backup-shaped path can be a separate build output" "build: OK" --out "$previous"
+cp -R "$W/before" "$out"
+cp -R "$previous" "$W/foreign-before"
+run 1 "b7d an unrelated marked build in the backup path is refused" "is not an owned backup for this output" --out "$out"
+[ -e "$previous" ] || cp -R "$W/foreign-before" "$previous"
+backup_owner "$previous" > "$previous/.cc-site-previous-owner"
+cp "$previous/.cc-site-previous-owner" "$W/foreign-before/"
+run 1 "b7e a backup claiming the wrong target is refused" "is not an owned backup for this output" --out "$out"
+if diff -qr "$W/before" "$out" && diff -qr "$W/foreign-before" "$previous"; then
+  ok "b7f both outputs are byte-identical after refusal"
+else
+  bad "b7f refusal changed an existing output"
+fi
+[ -e "$previous" ] || cp -R "$W/foreign-before" "$previous"
+backup_owner "$out" > "$previous/.cc-site-previous-owner"
+mv "$previous/.cc-site-build" "$W/foreign-marker"
+run 1 "b7g the owner record alone does not authorize cleanup" "is not an owned backup for this output" --out "$out"
+mv "$W/foreign-marker" "$previous/.cc-site-build"
+backup_owner "$out" > "$out/.cc-site-previous-owner"
+run 0 "b7h retry clears an interrupted owner's record and a verified saved tree" "build: OK" --out "$out"
+if [ ! -e "$previous" ] && diff -qr "$W/before" "$out"; then
+  ok "b7i retry leaves only the complete output"
+else
+  bad "b7i retry left stale publication state"
+fi
+backup_owner "$previous" > "$out/.cc-site-previous-owner"
+run 1 "b7j a foreign owner record in the destination aborts" "invalid backup owner record" --out "$out"
+if cmp -s <(backup_owner "$previous") "$out/.cc-site-previous-owner"; then
+  ok "b7k the foreign record was preserved"
+else
+  bad "b7k the foreign record was changed"
+fi
+rm "$out/.cc-site-previous-owner"
+
+cat > "$W/swap.mjs" <<'JS_SWAP'
+import fs from 'node:fs';
+const rename = fs.renameSync;
+fs.renameSync = (from, to) => {
+  const out = process.env.TEST_OUTPUT;
+  if ((process.env.TEST_FAILURE === 'aside' && from === out) ||
+      (process.env.TEST_FAILURE === 'install' && to === out && from.includes('.tmp-'))) {
+    throw Error(`forced ${process.env.TEST_FAILURE} rename failure`);
+  }
+  return rename(from, to);
+};
+JS_SWAP
+for phase in aside install; do
+  TEST_OUTPUT="$out" TEST_FAILURE="$phase" NODE_OPTIONS="--import=$W/swap.mjs" \
+    run 1 "b7l $phase rename failure aborts" "forced $phase rename failure" --out "$out"
+  if [ ! -e "$previous" ] && diff -qr "$W/before" "$out"; then
+    ok "b7m $phase rename failure preserves output byte for byte"
+  else
+    bad "b7m $phase rename failure changed the output"
+  fi
+done
+
+fresh
 json content/en.json 'j.unused = "x"'; json content/ko.json 'j.unused = "x"'
 run 1 "b8 unused copy key" "copy keys the template never uses: unused" --out "$W/dist$n"
 
 fresh
-tpl '<img src="//example.invalid/probe.svg" alt="">'
+tpl '<img src=" &#9;//example.invalid/probe.svg " alt="">'
 run 1 "b9 protocol-relative URL remains after rewrite" "root-relative URL remains: //example.invalid/probe.svg" --out "$W/dist$n"
 if [ ! -e "$W/dist$n" ]; then ok "b9b URL failure publishes no output"; else bad "b9b output was published"; fi
 
 fresh
 tpl "<div id='how'></div>"
 run 1 "b9c an added duplicate anchor fails the build" "duplicate id: how" --out "$W/dist$n"
+
+fresh
+printf 'export const probe = 1;\n' > "$R/src/static/probe.js"
+printf 'import "/probe.js"; export { probe } from "/probe.js"; import("/probe.js");\n' > "$R/src/static/module.mjs"
+tpl '<img id="space-src" src=" &#9;/favicon.svg " alt=""><script is:inline type="module">import "/cc-orch/probe.js";</script>'
+run 0 "b9d root-relative module references and whitespace-prefixed attributes can be rewritten" "build: OK" --out "$W/dist$n"
+if python3 - "$W/dist$n" <<'PY_ASSETS'
+from pathlib import Path
+import re
+import sys
+dist = Path(sys.argv[1])
+assert (dist / 'module.mjs').read_text().count('"./probe.js"') == 3, 'external module needs dot-prefixed imports and reexports'
+for locale, prefix in (('', '../'), ('ko', '../../')):
+    html = (dist / locale / 'cc-orch/index.html').read_text()
+    assert re.search(r'id="space-src" src="' + re.escape(prefix) + r'favicon\.svg"', html), locale
+    href = './probe.js' if not locale else '../../cc-orch/probe.js'
+    assert f'import"{href}"' in html or f'import "{href}"' in html, locale
+PY_ASSETS
+then ok "b9e external and inline modules retain valid relative specifiers and padded attributes rewrite"
+else bad "b9e emitted a bare module specifier or padded root URL"; fi
+
+printf 'import "probe.js";\n' > "$R/src/static/module.mjs"
+run 1 "b9f reject a bare file specifier in emitted JS" "bare module specifier: probe.js" --out "$W/bare-js"
+printf 'import "./probe.js";\n' > "$R/src/static/module.mjs"
+tpl '<script is:inline type="module">import("assets/probe.js");</script>'
+run 1 "b9g reject a bare relative-looking specifier in an inline module" "bare module specifier: assets/probe.js" --out "$W/bare-inline"
+if [ ! -e "$W/bare-js" ] && [ ! -e "$W/bare-inline" ]; then
+  ok "b9h validation failures publish no output"
+else
+  bad "b9h validation published invalid output"
+fi
+
+fresh
+tpl '<a data-pk="lang-link" href="#main">Duplicate</a>'
+run 1 "b9i a second language link aborts the shell rewrite" "expected one kit language link" --out "$W/dist$n"
+
+fresh
+printf 'import(`/locales/${locale}.js`);\n' > "$R/src/static/module.mjs"
+run 1 "b9j a root-relative import template is rejected" "root-relative module template: /locales/*.js" --out "$W/dist$n"
 
 fresh
 out="$W/dist with spaces"
@@ -325,6 +488,25 @@ wait "$two"; second=$?
 if [ "$first" = 0 ] && [ "$second" = 0 ]; then
   ok "b10 two builds publish to the same output"
   run 0 "b10b concurrent output matches a third build" "compare: PASS" --compare "$out"
+  # Verify lock coverage on each read of the destination without relying on race timing.
+  cat > "$W/guard.mjs" <<'JS_GUARD'
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+const out = process.env.TEST_OUTPUT;
+const lock = path.join(path.dirname(out), `.${path.basename(out)}.cc-site-lock`);
+for (const name of ['realpathSync', 'lstatSync', 'readdirSync']) {
+  const original = fs[name];
+  fs[name] = Object.assign((file, ...args) => {
+    if (file === out && spawnSync('flock', ['--exclusive', '--nonblock', lock, 'true']).status !== 1) {
+      throw new Error(`output guard read without the publication lock: ${name}`);
+    }
+    return original(file, ...args);
+  }, original);
+}
+JS_GUARD
+  TEST_OUTPUT="$out" NODE_OPTIONS="--import=$W/guard.mjs" \
+    run 0 "b10c the publication lock covers every destination guard read" "build: OK" --out "$out"
   printf 'x' | dd of="$out/index.html" bs=1 seek=0 count=1 conv=notrunc status=none
   run 1 "b11 --compare catches one changed byte" "different: index.html" --compare "$out"
 else

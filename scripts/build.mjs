@@ -9,7 +9,8 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { decodeHTMLStrict } from 'entities';
+import { decodeHTMLAttribute, decodeHTMLStrict } from 'entities';
+import { init as initModuleLexer, parse as parseModules } from 'es-module-lexer';
 import { transformWithEsbuild } from 'vite';
 import { koreanSourceFiles, withLock } from '../kit/vendor.mjs';
 
@@ -22,6 +23,7 @@ const DEFAULT_RISK = 'normal';
 /* Every output carries this marker; an existing --out dir is replaced only if it has it (or is empty). */
 const MARKER = '.cc-site-build';
 const MARKER_TEXT = 'cc-orchestra-site build output (scripts/build.mjs); safe to delete with the rest of this directory\n';
+const PREVIOUS_OWNER = '.cc-site-previous-owner';
 const SOURCE_DIRS = ['src', 'content', 'scripts', 'fonts', 'tests', '.github', 'design', 'kit', 'node_modules'];
 /* The pages. Per page: copy table per language (in --content-dir) and route: the page's directory
    inside each language tree ("" = the root; KO pages live under ko/). Output path, asset prefix, language
@@ -650,11 +652,30 @@ function assetReferences(source, file, rewrite) {
       const rel = visit(decoded);
       return rel === decoded ? whole : `url("${rel.replaceAll('"', '%22')}")`;
     });
-  const js = (text) => text.replace(/(\b(?:import\s*(?:\(\s*)?|from\s*|new\s+URL\s*\(\s*))(["'])(\/[^"'\r\n]*)\2/g,
-    (_, prefix, quote, value) => prefix + quote + visit(value) + quote);
+  const js = (text) => {
+    const edits = [];
+    for (const entry of parseModules(text, file)[0]) {
+      const value = entry.specifier;
+      if (value === undefined) continue;
+      let url = visit(value);
+      if (url !== value) {
+        // shortcut: root-relative import templates with substitutions are rejected; support rewriting if the site starts emitting them.
+        if (entry.glob) fail(`${file}: root-relative module template: ${value}`);
+        if (!/^\.\.?\//.test(url)) url = './' + url;
+        const dynamic = entry.type === 'dynamic';
+        edits.push([entry.start - (dynamic ? 0 : 1), entry.end + (dynamic ? 0 : 1),
+          JSON.stringify(url).replaceAll('<', '\\u003c')]);
+      } else if (!/^(?:\.\.?\/|[a-z][a-z\d+.-]*:)/i.test(url)) {
+        fail(`${file}: bare module specifier: ${value}`);
+      }
+    }
+    for (const [start, end, value] of edits.reverse()) text = text.slice(0, start) + value + text.slice(end);
+    return text.replace(/(\bnew\s+URL\s*\(\s*)(["'])(\/[^"'\r\n]*)\2/g,
+      (_, prefix, quote, value) => prefix + quote + visit(value) + quote);
+  };
   const htmlTag = (tag) => tag.replace(/(\s)(href|src|srcset|data-src|data-twin|content|poster|action|style)(\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi,
     (whole, space, attr, eq, double, single, plain) => {
-      const value = decodeHTMLStrict(double ?? single ?? plain);
+      const value = decodeHTMLAttribute(double ?? single ?? plain).replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
       const name = attr.toLowerCase();
       let rel;
       if (name === 'style') rel = css(value);
@@ -688,6 +709,7 @@ async function minifyInlineScripts(html, file) {
 }
 
 async function postprocess(out, pages, SITE) {
+  await initModuleLexer;
   const legacy = readJson(path.join(REPO, 'content/legacy-fragments.json'));
   if (!Array.isArray(legacy) || legacy.length !== 43 || legacy.some((id) => typeof id !== 'string' || !id) ||
       new Set(legacy).size !== legacy.length) fail('invalid frozen legacy fragment list');
@@ -705,8 +727,13 @@ async function postprocess(out, pages, SITE) {
   }
   for (const pg of PAGES) {
     for (const l of LANGS) {
-      const file = pages[pg.id][l].out;
+      const { out: file, strings } = pages[pg.id][l];
       let html = read(path.join(out, file));
+      // SiteHeader owns the twin link. Add the original no-JS name using the same copy as its runtime label.
+      const languageLink = /(<a\b[^>]*\bdata-pk="lang-link"[^>]*>)[^<]+(<\/a>)/g;
+      if ([...html.matchAll(languageLink)].length !== 1) fail(`${file}: expected one kit language link`);
+      html = html.replace(languageLink, (_, open, close) =>
+        `${open}<span>${escHtml(strings['meta.otherLangName'].plain)}</span><span class="vh" lang="en"> (${escHtml(strings['meta.otherLangLabel'].plain)})</span>${close}`);
       if (pg.forwardFrom) {
         const own = ids[pg.id][l];
         const target = ids[pg.forwardFrom][l];
@@ -766,45 +793,62 @@ function realish(p) {
 }
 const within = (child, dir) => child === dir || child.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
 
-/* Refuse any --out that could delete something that is not a previous build output.
-   Runs before the build writes or deletes anything. */
-function checkOut(out) {
-  const real = realish(out);
+/* Check the canonical path before creating parent directories or a lock file. */
+function checkDestination(out) {
   const repo = fs.realpathSync(REPO);
   const home = (() => { try { return fs.realpathSync(os.homedir()); } catch (e) { return path.resolve(os.homedir()); } })();
   const why =
-    real === path.parse(real).root ? 'it is the filesystem root'
-    : real === home ? 'it is the home directory'
-    : within(repo, real) ? 'it is the repository or one of its ancestors'
-    : within(real, path.join(repo, '.git')) ? 'it is inside .git'
-    : SOURCE_DIRS.some((d) => within(real, path.join(repo, d))) ? `it is inside a source directory (${SOURCE_DIRS.join(', ')})`
+    out === path.parse(out).root ? 'it is the filesystem root'
+    : out === home ? 'it is the home directory'
+    : within(repo, out) ? 'it is the repository or one of its ancestors'
+    : within(out, path.join(repo, '.git')) ? 'it is inside .git'
+    : SOURCE_DIRS.some((d) => within(out, path.join(repo, d))) ? `it is inside a source directory (${SOURCE_DIRS.join(', ')})`
     : null;
   if (why) fail(`refusing --out ${out}: ${why}`);
-  let st = null;
-  try { st = fs.lstatSync(out); } catch (e) { if (e.code !== 'ENOENT') throw e; }
-  if (!st) return;
+}
+
+function fileText(file) {
+  if (fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) return fs.readFileSync(file, 'utf8');
+}
+
+/* Read the destination only while holding its lock. Return true for marked, non-empty output. */
+function checkOut(out) {
+  const st = fs.lstatSync(out, { throwIfNoEntry: false });
+  if (!st) return false;
   if (st.isSymbolicLink()) fail(`refusing --out ${out}: it is a symbolic link`);
   if (!st.isDirectory()) fail(`refusing --out ${out}: it exists and is not a directory`);
-  const entries = fs.readdirSync(out);
-  if (!entries.length) return;
-  let mark = null;
-  try {
-    const ms = fs.lstatSync(path.join(out, MARKER));
-    if (ms.isFile()) mark = fs.readFileSync(path.join(out, MARKER), 'utf8');
-  } catch (e) { /* no marker */ }
-  if (mark !== MARKER_TEXT) fail(`refusing --out ${out}: it exists, is not empty and has no ${MARKER} marker, so it is not a previous build output (nothing was deleted; remove it yourself or choose another directory)`);
+  if (!fs.readdirSync(out).length) return false;
+  if (fileText(path.join(out, MARKER)) !== MARKER_TEXT) fail(`refusing --out ${out}: it exists, is not empty and has no ${MARKER} marker, so it is not a previous build output (nothing was deleted; remove it yourself or choose another directory)`);
+  return true;
 }
 
 const previousPath = (out) => path.join(path.dirname(out), `.${path.basename(out)}.cc-site-previous`);
 const exists = (file) => !!fs.lstatSync(file, { throwIfNoEntry: false });
+// Binding to the canonical path keeps the record useful without storing a local absolute path.
+const ownerText = (out) => createHash('sha256').update(out).digest('hex') + '\n';
 
 function restorePrevious(out) {
-  checkOut(out);
+  const hasBuild = checkOut(out);
   const previous = previousPath(out);
-  if (!exists(previous)) return;
-  checkOut(previous);
-  if (!exists(out)) fs.renameSync(previous, out);
-  else fs.rmSync(previous, { recursive: true });
+  const previousStat = fs.lstatSync(previous, { throwIfNoEntry: false });
+  const owner = path.join(out, PREVIOUS_OWNER);
+  const hasOwner = exists(owner);
+  if (previousStat && (!previousStat.isDirectory() ||
+    fileText(path.join(previous, MARKER)) !== MARKER_TEXT ||
+    fileText(path.join(previous, PREVIOUS_OWNER)) !== ownerText(out))) {
+    fail(`refusing --out ${out}: ${previous} is not an owned backup for this output (nothing was deleted)`);
+  }
+  if (hasOwner && fileText(owner) !== ownerText(out)) fail(`refusing --out ${out}: invalid backup owner record`);
+  if (previousStat) {
+    if (hasBuild) fs.rmSync(previous, { recursive: true });
+    else {
+      fs.renameSync(previous, out);
+      fs.unlinkSync(owner);
+    }
+  }
+  // A process can stop after adding the record but before moving its output aside.
+  if (hasOwner) fs.unlinkSync(owner);
+  return hasBuild || Boolean(previousStat);
 }
 
 function publish(built, out) {
@@ -813,16 +857,27 @@ function publish(built, out) {
   try {
     fs.cpSync(built, temp, { recursive: true });
     withLock(out, 'exclusive', () => {
-      restorePrevious(out);
       const previous = previousPath(out);
-      if (exists(out)) fs.renameSync(out, previous);
+      const saved = restorePrevious(out);
+      if (saved) {
+        const record = path.join(temp, PREVIOUS_OWNER);
+        fs.writeFileSync(record, ownerText(out), { flag: 'wx' });
+        const owner = path.join(out, PREVIOUS_OWNER);
+        fs.renameSync(record, owner);
+        try {
+          fs.renameSync(out, previous);
+        } catch (error) {
+          fs.unlinkSync(owner);
+          throw error;
+        }
+      }
       try {
         fs.renameSync(temp, out);
       } catch (error) {
-        if (exists(previous)) fs.renameSync(previous, out);
+        restorePrevious(out);
         throw error;
       }
-      if (exists(previous)) fs.rmSync(previous, { recursive: true });
+      if (saved) restorePrevious(out);
     });
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
@@ -853,8 +908,8 @@ async function main() {
   try {
     const opts = parseArgs(process.argv.slice(2));
     if (!opts.compare) {
-      checkOut(opts.out);
       opts.out = path.join(realish(path.dirname(opts.out)), path.basename(opts.out));
+      checkDestination(opts.out);
       fs.mkdirSync(path.dirname(opts.out), { recursive: true });
       withLock(opts.out, 'exclusive', () => restorePrevious(opts.out));
     }
@@ -862,10 +917,9 @@ async function main() {
     const expected = path.join(stage, 'compare');
     if (opts.compare) {
       const reference = realish(opts.compare);
-      if (!exists(reference) && exists(previousPath(reference))) {
-        withLock(reference, 'exclusive', () => restorePrevious(reference));
-      }
-      withLock(reference, 'shared', () => {
+      withLock(reference, 'exclusive', () => {
+        if (!exists(reference) || exists(path.join(reference, PREVIOUS_OWNER))) restorePrevious(reference);
+        // Compare may also read a copied output without a build marker.
         outputFiles(reference);
         fs.cpSync(reference, expected, { recursive: true, dereference: true });
       });

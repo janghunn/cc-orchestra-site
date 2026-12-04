@@ -130,14 +130,15 @@ test('an update prunes previously owned demo blobs still present upstream and le
   assert.match(f.check(), /PASS/);
 });
 
-test('an incoming unowned file aborts before a write, even with matching bytes', (t) => {
+test('an unowned incoming file with different bytes aborts before a write', (t) => {
   const f = fixture(t);
   f.update(f.old);
   f.oldSelection();
   f.editOwnership((owned) => { delete owned[incoming]; });
+  write(f.entry(incoming), 'local\n');
   const before = fs.readFileSync(f.manifest);
-  assert.equal(fs.readFileSync(f.entry(incoming), 'utf8'), 'fixture\n');
   assert.match(f.refused(f.next), /Section\.astro/);
+  assert.equal(fs.readFileSync(f.entry(incoming), 'utf8'), 'local\n');
   assert.deepEqual(fs.readFileSync(f.manifest), before);
   assert.equal(fs.readFileSync(f.entry(kept), 'utf8'), 'old\n');
   assert.equal(fs.readFileSync(f.entry(removed), 'utf8'), 'remove\n');
@@ -145,11 +146,11 @@ test('an incoming unowned file aborts before a write, even with matching bytes',
 
 test('a missing manifest grants no ownership', (t) => {
   const f = fixture(t);
-  write(f.entry(kept), 'old\n');
+  write(f.entry(kept), 'local\n');
   assert.match(f.refused(f.old), /Card\.astro/);
   assert.equal(fs.existsSync(f.manifest), false);
   assert.equal(fs.existsSync(f.entry(removed)), false);
-  assert.equal(fs.readFileSync(f.entry(kept), 'utf8'), 'old\n');
+  assert.equal(fs.readFileSync(f.entry(kept), 'utf8'), 'local\n');
 });
 
 test('an interrupted update resumes from incoming bytes and a completed deletion', (t) => {
@@ -159,6 +160,14 @@ test('an interrupted update resumes from incoming bytes and a completed deletion
   write(f.entry(kept), 'new\n');
   fs.unlinkSync(f.entry(removed));
   f.update(f.next);
+  assert.match(f.check(), /PASS/);
+});
+
+test('an interrupted first update accepts incoming bytes without a manifest', (t) => {
+  const f = fixture(t);
+  write(f.entry(kept), 'old\n');
+  assert.equal(fs.existsSync(f.manifest), false);
+  f.update(f.old);
   assert.match(f.check(), /PASS/);
 });
 

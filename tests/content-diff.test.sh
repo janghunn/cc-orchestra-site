@@ -30,7 +30,8 @@ def run(dist, args=(), failure=None):
         assert result.returncode == 0 and "CONTENT-DIFF: PASS" in result.stdout, result.stdout + result.stderr
     else:
         assert result.returncode == 1 and "CONTENT-DIFF: FAIL" in result.stdout, result.stdout + result.stderr
-        assert failure in result.stdout, result.stdout
+        for detail in (failure,) if isinstance(failure, str) else failure:
+            assert detail in result.stdout, result.stdout
 
 
 def change(name, file, pattern, replacement, failure):
@@ -53,6 +54,41 @@ change("dropped SVG path", "cc-orch/index.html", r'<path\b(?=[^>]*\bclass="vb-li
 change("changed table cell", "index.html", r'(<td\b[^>]*>)([^<]+)(</td>)', r'\1\2 EXTRA\3', "table #tbl-editions/rows")
 change("changed redirect script target", "workflow/index.html", r'(location\.replace\(")\.\./cc-orch/workflow/', r'\1../cc-orch/guide/', "redirect/script")
 change("changed redirect refresh target", "ko/guide/index.html", r'(url=)\.\./cc-orch/guide/', r'\1../cc-orch/workflow/', "redirect/refresh")
+change("added main text and link outside the existing sections", "cc-orch/index.html",
+       r'(<main\b[^>]*>)', r'\1<p>Additional copy <a href="../">additional link</a>.</p>',
+       ("UNEXPECTED /cc-orch/ body/text", "UNEXPECTED /cc-orch/ body/links"))
+change("added body media outside the existing sections", "cc-orch/index.html",
+       r'(<main\b[^>]*>)', r'\1<img src="../extra.png" alt="Additional diagram">',
+       "UNEXPECTED /cc-orch/ body/media")
+change("added visually hidden text", "cc-orch/index.html",
+       r'(<header\b[^>]*>)', r'\1<span class="sr-only">Additional accessible copy</span>',
+       "UNEXPECTED /cc-orch/ header/text")
+change("changed redirect explanation", "workflow/index.html",
+       r'(<body>\s*<p>)[^<]+', r'\1This redirect has a different explanation. ',
+       "UNEXPECTED /workflow/ redirect/body/text")
+change("added redirect media", "workflow/index.html",
+       r'(<body>)', r'\1<img src="../extra.png" alt="Additional diagram">',
+       "UNEXPECTED /workflow/ redirect/body/media")
+change("emptied referenced SVG symbol", "cc-orch/workflow/index.html",
+       r'(<symbol\b[^>]*\bid="i-chart"[^>]*>).*?(</symbol>)', r'\1\2',
+       "UNEXPECTED /cc-orch/workflow/ figure #fig-loop/symbols")
+change("changed meta description", "ko/cc-orch/index.html",
+       r'(<meta name="description" content=")[^"]+', r'\1Different description',
+       "UNEXPECTED /ko/cc-orch/ head/description")
+change("changed page title", "cc-orch/index.html", r'<title>[^<]+</title>',
+       '<title>Different title</title>', "UNEXPECTED /cc-orch/ head/title")
+
+def wrong_language_label(link):
+    opening = re.sub(r'\saria-label="[^"]*"', '', link[1])
+    return opening + ' aria-label="Different language link">'
+
+
+change("changed static language link name", "cc-orch/index.html",
+       r'(<a\b(?=[^>]*\bdata-pk="lang-link")[^>]*)>', wrong_language_label,
+       "UNEXPECTED /cc-orch/ language link name")
+change("hidden body subtree remains excluded", "cc-orch/index.html", r'(<main\b[^>]*>)',
+       r'\1<div hidden><p>Hidden copy</p><a href="../">Hidden link</a><img src="../extra.png"></div>',
+       None)
 change("duplicate ID", "cc-orch/index.html", r'(<main\b[^>]*>)', r'\1<div id="main"></div>', "duplicate id main")
 change("empty page", "cc-doc/index.html", r'(?s).+', '', "anchor main")
 
@@ -73,4 +109,4 @@ shutil.copytree(pristine, missing)
 run(missing, failure="No such file")
 print("ok - missing redirect")
 PY
-echo '# content-diff tests: 13 mutation checks passed'
+echo '# content-diff tests: 22 mutation checks and 1 hidden-content control passed'

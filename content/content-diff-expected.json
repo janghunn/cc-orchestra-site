@@ -25,6 +25,7 @@
   {"route": "ko/", "record": "footer/text", "before": "", "after": "글꼴 라이선스 · S-Core Dream Geist OFL", "reason": "paper-kit font licence links"},
   {"route": "ko/", "record": "header/text", "before": "", "after": "어두운 테마", "reason": "paper-kit theme toggle label replaces the old state-specific labels"},
   {"route": "ko/", "record": "theme labels", "before": [["", "어두운 테마로 전환", "어두운 테마로 전환", "밝은 테마로 전환"]], "after": [["어두운 테마", "", "", ""]], "reason": "paper-kit theme toggle label replaces the old state-specific labels"},
+  {"route": "ko/cc-orch/", "record": "head/description", "before": ["cc-orch는 코드 작업 요청을 작업 단위로 나누고, 계획·구현·검증에 Claude Code와 Codex CLI를 연결합니다. 이 페이지는 그 아키텍처를 개관합니다."], "after": ["cc-orch는 코드 작업 요청을 작업 단위로 나누고 계획·구현·검증에 Claude Code와 Codex CLI를 연결합니다. 이 페이지는 그 아키텍처를 개관합니다."], "reason": "korean-writing C-11"},
   {"route": "ko/cc-orch/", "record": "#faq/text", "before": "Opus 5.5와 Sonnet 5.5이며, opt-in한 세션에서는 critical·deep", "after": "Opus 5.5와 Sonnet 5.5이며 opt-in한 세션에서는 critical·deep", "reason": "korean-writing C-11"},
   {"route": "ko/cc-orch/", "record": "#faq/text", "before": "Astra 중 하나를 고르며, 다른 모델이나 Claude로", "after": "Astra 중 하나를 고르며 다른 모델이나 Claude로", "reason": "korean-writing C-11"},
   {"route": "ko/cc-orch/", "record": "#faq/text", "before": "사이를 전환할 수 있으며, 브랜치·변경 내용·작업 파일이", "after": "사이를 전환할 수 있으며 브랜치·변경 내용·작업 파일이", "reason": "korean-writing C-11"},

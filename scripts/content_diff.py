@@ -13,7 +13,7 @@ import re
 import subprocess
 import tarfile
 import tempfile
-from urllib.parse import urljoin
+from urllib.parse import unquote, urljoin
 
 ROOT = Path(__file__).resolve().parent.parent
 BASELINE = "993d62b"
@@ -24,6 +24,17 @@ VOID = set("area base br col embed hr img input link meta param source track wbr
 BLOCK = set("article aside br dd details div dl dt figcaption figure footer form h1 h2 h3 h4 h5 h6 "
             "header hr li main nav ol p section summary table td th tr ul".split())
 GEOMETRY = set("d points x y x1 y1 x2 y2 width height cx cy r rx ry viewbox transform href xlink:href".split())
+MEDIA_URLS = {
+    "audio": ("src",),
+    "embed": ("src",),
+    "iframe": ("src",),
+    "image": ("href", "xlink:href"),
+    "img": ("src", "srcset"),
+    "object": ("data",),
+    "source": ("src", "srcset"),
+    "track": ("src",),
+    "video": ("src", "poster"),
+}
 NUMBER = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
 
 
@@ -65,18 +76,20 @@ class Element:
     def excluded(self):
         return self.tag in ("script", "style", "template", "symbol") or "hidden" in self.attrs
 
-    def walk(self, visible=False):
-        if visible and self.excluded():
+    def walk(self, visible=False, omit=()):
+        if id(self) in omit or (visible and self.excluded()):
             return
         yield self
         for child in self.children:
             if isinstance(child, Element):
-                yield from child.walk(visible)
+                yield from child.walk(visible, omit)
 
-    def text(self, captions=True, screen_reader=True):
+    def text(self, omit=()):
         def chunks(node):
-            if (node.excluded() or (not captions and node.tag == "figcaption")
-                    or (not screen_reader and (node.has_class("vh") or node.has_class("sr-only")))):
+            if node.excluded():
+                return
+            if id(node) in omit:
+                yield " "
                 return
             if node.tag in BLOCK:
                 yield " "
@@ -137,9 +150,34 @@ def geometry(node, base):
         )).strip()
 
     return [
-        [element.tag, {key: value(key, raw) for key, raw in element.attrs.items() if key in GEOMETRY}]
-        for element in node.walk()
+        node.tag,
+        {key: value(key, raw) for key, raw in node.attrs.items() if key in GEOMETRY},
+        [geometry(child, base) if isinstance(child, Element) else normalize(child)
+         for child in node.children if isinstance(child, Element) or normalize(child)],
     ]
+
+
+def used_symbols(figure, symbols, base):
+    resolved = {}
+
+    def follow(nodes):
+        for node in nodes:
+            if node.tag != "use":
+                continue
+            href = node.attrs.get("href", node.attrs.get("xlink:href", ""))
+            if not href.startswith("#"):
+                continue
+            name = unquote(href[1:])
+            if name in resolved:
+                continue
+            symbol = symbols.get(name)
+            # Record a reference before descending so cyclic sprites terminate.
+            resolved[name] = geometry(symbol, base) if symbol else None
+            if symbol:
+                follow(symbol.walk())
+
+    follow(figure.walk(visible=True))
+    return [[name, shape] for name, shape in resolved.items()]
 
 
 def identify(root):
@@ -150,56 +188,80 @@ def identify(root):
     return found
 
 
+def head_records(root):
+    return {
+        "head/title": [node.text() for node in root.walk(visible=True) if node.tag == "title"
+                       and node.parent.tag == "head"],
+        "head/description": [normalize(node.attrs.get("content", "")) for node in root.walk(visible=True)
+                             if node.tag == "meta" and node.attrs.get("name", "").lower() == "description"
+                             and node.parent.tag == "head"],
+    }
+
+
+def body_content(node, name, base, omit=frozenset(), captions=frozenset()):
+    elements = list(node.walk(visible=True, omit=omit))
+    return {
+        name + "/text": node.text(omit | captions),
+        name + "/links": [[urljoin(base, n.attrs["href"]), n.text()]
+                          for n in elements if n.tag == "a" and "href" in n.attrs],
+        name + "/media": [
+            [n.tag, {attr: (normalize(n.attrs[attr]) if attr == "srcset" else urljoin(base, n.attrs[attr]))
+                     for attr in MEDIA_URLS[n.tag] if attr in n.attrs}, n.attrs.get("alt", "")]
+            for n in elements if n.tag in MEDIA_URLS
+        ],
+    }
+
+
 def records(root, route):
     base = SITE + route
-    out = {}
+    out = head_records(root)
+    body = next((node for node in root.walk() if node.tag == "body"), None)
+    if body is None:
+        return out
+    nodes = list(body.walk(visible=True))
+    structures = [node for node in nodes if node.tag in ("figure", "table")]
+    captions = {id(n) for figure in structures if figure.tag == "figure"
+                for n in figure.walk(visible=True) if n.tag == "figcaption"}
     segments = []
-    for node in root.walk(visible=True):
+    counts = Counter()
+    for node in nodes:
         if node.tag in ("header", "footer") and node.section() is None:
-            segments.append((node.tag, node))
+            name = node.tag
         elif node.has_class("sn-sub"):
-            segments.append(("sub-bar", node))
+            name = "sub-bar"
         elif node.tag == "section" and "id" in node.attrs:
-            segments.append(("#" + node.attrs["id"], node))
+            name = "#" + node.attrs["id"]
         elif node.tag == "a" and node.attrs.get("href") == "#main" and node.parent.tag == "body":
-            segments.append(("skip link", node))
-    controls = next((n.attrs for n in root.walk() if "data-site-controls" in n.attrs), {})
+            name = "skip link"
+        else:
+            continue
+        counts[name] += 1
+        segments.append((name if counts[name] == 1 else f"{name} [{counts[name]}]", node))
 
-    def link_label(node):
-        label = node.attrs.get("aria-label") or node.text()
-        if node.attrs.get("data-pk") == "lang-link" and "data-other-label" in controls:
-            return normalize(controls.get("data-other-name", "") + " (" + controls["data-other-label"] + ")")
-        # The old language link supplied its extended name with visually hidden text.
-        if "data-lang-link" in node.attrs:
-            return node.text()
-        return label
-
+    segment_ids = {id(node) for _, node in segments}
+    out.update(body_content(body, "body", base, segment_ids, captions))
     for name, node in segments:
-        out[name + "/text"] = node.text(captions=False, screen_reader=name == "skip link")
-        elements = list(node.walk(visible=True))
-        out[name + "/links"] = [
-            [urljoin(base, n.attrs["href"]), n.text(screen_reader=name == "skip link")]
-            for n in elements if n.tag == "a" and "href" in n.attrs
-        ]
-        out[name + "/media"] = [
-            [n.tag, urljoin(base, n.attrs["src"]), n.attrs.get("alt", "")]
-            for n in elements if n.tag in ("img", "audio", "video", "source", "iframe") and "src" in n.attrs
-        ]
+        out.update(body_content(node, name, base, segment_ids - {id(node)}, captions))
+
+    # The text records already include visually hidden suffixes. An explicit
+    # aria-label takes precedence for the static accessible name.
     out["language link name"] = [
-        link_label(n) for n in root.walk(visible=True)
-        if "data-lang-link" in n.attrs or n.attrs.get("data-pk") == "lang-link"
+        normalize(node.attrs.get("aria-label", "")) or node.text()
+        for node in nodes if "data-lang-link" in node.attrs or node.attrs.get("data-pk") == "lang-link"
     ]
     out["theme labels"] = [
         [node.text(), *(node.attrs.get(key, "") for key in
                         ("aria-label", "data-label-to-dark", "data-label-to-light"))]
-        for node in root.walk(visible=True)
+        for node in nodes
         if "data-theme-toggle" in node.attrs or node.attrs.get("data-pk") == "theme-toggle"
     ]
-    for i, node in enumerate(n for n in root.walk(visible=True) if n.tag in ("figure", "table")):
+    symbols = {node.attrs["id"]: node for node in root.walk() if node.tag == "symbol" and "id" in node.attrs}
+    for i, node in enumerate(structures):
         if node.tag == "figure":
             key = node.attrs.get("id", str(i))
             out[f"figure #{key}/captions"] = [n.text() for n in node.walk(visible=True) if n.tag == "figcaption"]
             out[f"figure #{key}/SVG"] = [geometry(n, base) for n in node.walk() if n.tag == "svg"]
+            out[f"figure #{key}/symbols"] = used_symbols(node, symbols, base)
             out[f"figure #{key}/controller text"] = [
                 [attr, normalize(n.attrs[attr])]
                 for n in node.walk(visible=True)
@@ -229,15 +291,16 @@ def redirect(root, route):
         elif node.tag == "meta" and attrs.get("http-equiv", "").lower() == "refresh":
             match = re.fullmatch(r"\s*0\s*;\s*url\s*=\s*(\S+)\s*", attrs.get("content", ""), re.I)
             result["refresh"].append(urljoin(base, match[1]) if match else None)
-        elif node.tag == "title":
-            result["title"].append(node.text())
-        elif node.tag == "a" and "href" in attrs:
-            result["fallback"].append([urljoin(base, attrs["href"]), node.text()])
         elif node.tag == "script":
             raw = "".join(c for c in node.children if isinstance(c, str))
             match = re.search(r"""location\.replace\(\s*(['"])(.*?)\1\s*\+\s*location\.search\s*\+\s*location\.hash\s*\)""", raw)
             result["script"].append(urljoin(base, match[2]) if match else None)
-    return dict(result)
+    out = {"redirect/" + name: value for name, value in result.items()}
+    out.update(head_records(root))
+    body = next((node for node in root.walk() if node.tag == "body"), None)
+    if body is not None:
+        out.update(body_content(body, "redirect/body", base))
+    return out
 
 
 def facts_in(route, source):
@@ -300,8 +363,8 @@ def compare(baseline, dist, anchors_only):
                 if not anchors_only:
                     a, b = redirect(old, route), redirect(new, route)
                     for name in sorted(a.keys() | b.keys()):
-                        if a.get(name) != b.get(name):
-                            yield route, "redirect/" + name, a.get(name), b.get(name)
+                        for before, after in changes(a.get(name), b.get(name)):
+                            yield route, name, before, after
                 continue
             for name, [(tag, section)] in old_ids.items():
                 if tag == "symbol" or name == "sn-toc-title":

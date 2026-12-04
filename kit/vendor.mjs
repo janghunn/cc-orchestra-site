@@ -123,8 +123,8 @@ function update(studio, commit) {
   for (const [file, bytes] of incoming) {
     const current = workspaceFile(file);
     if (current !== undefined) {
-      if (!Object.hasOwn(previous, file)) throw new Error(`unowned file would be overwritten: ${file}`);
       if (current.equals(bytes)) continue;
+      if (!Object.hasOwn(previous, file)) throw new Error(`unowned file would be overwritten: ${file}`);
       if (digest(current) !== previous[file]) throw new Error(`locally edited file: ${file}`);
     }
     changes.push([file, bytes]);
