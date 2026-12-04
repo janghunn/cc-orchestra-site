@@ -476,8 +476,23 @@ tpl '<a data-pk="lang-link" href="#main">Duplicate</a>'
 run 1 "b9i a second language link aborts the shell rewrite" "expected one kit language link" --out "$W/dist$n"
 
 fresh
-printf 'import(`/locales/${locale}.js`);\n' > "$R/src/static/module.mjs"
-run 1 "b9j a root-relative import template is rejected" "root-relative module template: /locales/*.js" --out "$W/dist$n"
+printf 'import(`/a/${x}.js`);\n' > "$R/src/static/module.mjs"
+run 1 "b9j a root-relative import template is rejected" 'module.mjs: root-relative dynamic import built at runtime: `/a/${x}.js`' --out "$W/template"
+printf 'import("/a-" + x + ".js");\n' > "$R/src/static/module.mjs"
+run 1 "b9k a concatenated root-relative import is rejected" 'module.mjs: root-relative dynamic import built at runtime: "/a-" + x + ".js"' --out "$W/concatenation"
+if [ ! -e "$W/template" ] && [ ! -e "$W/concatenation" ]; then
+  ok "b9l rejected dynamic imports publish no output"
+else
+  bad "b9l rejected dynamic imports published output"
+fi
+
+printf 'import("./a-" + x + ".js");\nimport(name);\nimport("https://example.invalid/" + name);\n' > "$R/src/static/module.mjs"
+run 0 "b9m relative, variable, and absolute URL dynamic imports still build" "build: OK" --out "$W/dist$n"
+if cmp -s "$R/src/static/module.mjs" "$W/dist$n/module.mjs"; then
+  ok "b9n accepted dynamic imports are preserved byte for byte"
+else
+  bad "b9n accepted dynamic imports changed"
+fi
 
 fresh
 out="$W/dist with spaces"

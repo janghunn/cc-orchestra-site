@@ -212,7 +212,7 @@ def body_content(node, name, base, omit=frozenset(), captions=frozenset()):
     }
 
 
-def records(root, route):
+def records(root, route, *, baseline=False):
     base = SITE + route
     out = head_records(root)
     body = next((node for node in root.walk() if node.tag == "body"), None)
@@ -249,6 +249,17 @@ def records(root, route):
         normalize(node.attrs.get("aria-label", "")) or node.text()
         for node in nodes if "data-lang-link" in node.attrs or node.attrs.get("data-pk") == "lang-link"
     ]
+    if baseline:
+        out["language link runtime name"] = out["language link name"]
+    else:
+        controls = next((node.attrs for node in root.walk() if "data-site-controls" in node.attrs), {})
+        name = controls.get("data-other-name")
+        label = controls.get("data-other-label")
+        runtime_name = f"{name} ({label})" if name and label else None
+        out["language link runtime name"] = [
+            runtime_name for node in root.walk()
+            if node.tag == "a" and node.attrs.get("data-pk") == "lang-link"
+        ]
     out["theme labels"] = [
         [node.text(), *(node.attrs.get(key, "") for key in
                         ("aria-label", "data-label-to-dark", "data-label-to-light"))]
@@ -379,7 +390,7 @@ def compare(baseline, dist, anchors_only):
                 # Some copy leaves feed an interaction or ARIA attribute; check visible uses here.
                 if value in old_text and value not in new_text:
                     yield route, "fact " + key, value, None
-            a, b = records(old, route), records(new, route)
+            a, b = records(old, route, baseline=True), records(new, route)
             for name in sorted(a.keys() | b.keys()):
                 for before, after in changes(a.get(name), b.get(name)):
                     yield route, name, before, after

@@ -86,6 +86,15 @@ def wrong_language_label(link):
 change("changed static language link name", "cc-orch/index.html",
        r'(<a\b(?=[^>]*\bdata-pk="lang-link")[^>]*)>', wrong_language_label,
        "UNEXPECTED /cc-orch/ language link name")
+change("removed runtime language name", "cc-orch/index.html",
+       r'\sdata-other-name="[^"]+"', '',
+       "UNEXPECTED /cc-orch/ language link runtime name")
+change("emptied runtime language label", "cc-orch/index.html",
+       r'(data-other-label=)"[^"]+"', r'\1""',
+       "UNEXPECTED /cc-orch/ language link runtime name")
+change("changed runtime language name", "cc-orch/index.html",
+       r'(data-other-name=)"[^"]+"', r'\1"Different language"',
+       "UNEXPECTED /cc-orch/ language link runtime name")
 change("hidden body subtree remains excluded", "cc-orch/index.html", r'(<main\b[^>]*>)',
        r'\1<div hidden><p>Hidden copy</p><a href="../">Hidden link</a><img src="../extra.png"></div>',
        None)
@@ -109,4 +118,4 @@ shutil.copytree(pristine, missing)
 run(missing, failure="No such file")
 print("ok - missing redirect")
 PY
-echo '# content-diff tests: 22 mutation checks and 1 hidden-content control passed'
+echo '# content-diff tests: 25 mutation checks and 1 hidden-content control passed'

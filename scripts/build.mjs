@@ -656,10 +656,14 @@ function assetReferences(source, file, rewrite) {
     const edits = [];
     for (const entry of parseModules(text, file)[0]) {
       const value = entry.specifier;
+      if (entry.type === 'dynamic' && (value === undefined || entry.glob)) {
+        const snippet = text.slice(entry.start, entry.end).replace(/^[\s(]+/, '');
+        if (/^["'`]\//.test(snippet)) fail(`${file}: root-relative dynamic import built at runtime: ${snippet}`);
+      }
       if (value === undefined) continue;
       let url = visit(value);
       if (url !== value) {
-        // shortcut: root-relative import templates with substitutions are rejected; support rewriting if the site starts emitting them.
+        // The lexer can also decode an escaped leading slash in a template glob.
         if (entry.glob) fail(`${file}: root-relative module template: ${value}`);
         if (!/^\.\.?\//.test(url)) url = './' + url;
         const dynamic = entry.type === 'dynamic';
