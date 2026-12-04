@@ -20,9 +20,10 @@ interface Props {
   alternates?: { en: string, ko: string }
   koreanFont?: 'css' | 'none'
   fontNotice?: boolean
+  fontPreload?: boolean
 }
 const { lang, title, description, route, nav = [], mainId = 'content', twin, homeHref, footerLines, bodyId,
-  alternates, koreanFont = 'css', fontNotice } = Astro.props
+  alternates, koreanFont = 'css', fontNotice, fontPreload = true } = Astro.props
 const ui = shellUi[lang]
 const en = route
 const ko = '/ko' + route
@@ -61,7 +62,7 @@ const fonts = (koreanFont === 'none'
     <meta name="description" content={description} />
     <link rel="alternate" hreflang="en" href={alternates?.en ?? withBase(en)} />
     <link rel="alternate" hreflang="ko" href={alternates?.ko ?? withBase(ko)} />
-    <link rel="preload" href={withBase('/fonts/Geist-Variable.woff2')} as="font" type="font/woff2" crossorigin />
+    {fontPreload && <link rel="preload" href={withBase('/fonts/Geist-Variable.woff2')} as="font" type="font/woff2" crossorigin />}
     <style is:inline set:html={fonts}></style>
   </head>
   <body id={bodyId}>

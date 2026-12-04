@@ -51,7 +51,7 @@
         }
       });
     }, { rootMargin: '0px 0px -6% 0px' });
-    root.classList.add('js');
+    root.classList.add('reveal-ready');
     doc.querySelectorAll('.rv').forEach(function (node) { reveal.observe(node); });
   }
 }());

@@ -21,7 +21,8 @@
 //   loop-motion  workflow pages, motion enabled: fig-loop Run (keyboard) autoplays (>= 2 stage changes
 //             within 2 x data-interval) and reads Pause; Pause, the global "Pause motion" button and a
 //             runtime switch to prefers-reduced-motion: reduce each stop it for 2 intervals
-//   fonts     Geist loaded on every content page, with SCDream loaded and requested only on KO pages
+//   fonts     Geist loads after first contentful paint and leads the prose font stack on each content page;
+//             SCDream is loaded and requested only on KO pages
 //   contrast  rendered foreground and backdrop, 4.5:1 for text and 3:1 for large text
 //   figures   differential controller traces and text equivalents against the frozen baseline
 //   prefix    all routes and same-origin requests remain under the Pages project prefix
@@ -188,13 +189,14 @@ try {
 
   // ---- layout + shell + targets + axe -------------------------------------------------------
   if (want('layout') || want('shell') || want('targets') || want('axe') || want('contrast')) {
-    for (const [name, , url, kind] of PAGES) {
+    for (const [name, lang, url, kind] of PAGES) {
       for (const theme of THEMES) {
         for (const width of WIDTHS) {
           const tag = `${name} ${theme}/${width}`;
           const { ctx, page, errors } = await newPage({ viewport: { width, height: 844 }, colorScheme: theme, reducedMotion: 'reduce' });
           try {
             await page.goto(url, { waitUntil: 'load' });
+            await fontsReady(page, lang);
             const overflow = () =>
               page.evaluate(() => ({
                 sw: document.documentElement.scrollWidth,
@@ -561,26 +563,43 @@ try {
   if (want('fonts')) {
     for (const [name, lang, url] of PAGES) {
       const { ctx, page } = await newPage({});
-      const fontReqs = [];
+      const geistReqs = [];
+      page.on('request', (r) => {
+        if (new URL(r.url()).pathname.endsWith('/Geist-Variable.woff2')) geistReqs.push(r);
+      });
+      const otf = [];
       page.on('requestfinished', (r) => {
-        if (/\.(otf|ttf|woff2?)(\?|$)/i.test(r.url())) fontReqs.push(r);
+        if (/\.otf$/i.test(new URL(r.url()).pathname)) otf.push(r);
       });
       try {
         await page.goto(url, { waitUntil: 'load' });
         await fontsReady(page, lang);
-        const info = await page.evaluate(() => ({
-          geist: document.fonts.check('400 16px Geist', 'A'),
-          korean: document.fonts.check('400 16px SCDream', '\uac00'),
-          faces: [...document.fonts].map((f) => ({ family: f.family.replace(/["']/g, ''), weight: String(f.weight), status: f.status })),
-        }));
-        const otf = fontReqs.filter((r) => /\.otf(?:\?|$)/i.test(r.url()));
+        const info = await page.evaluate(() => {
+          const paint = performance.getEntriesByName('first-contentful-paint', 'paint')[0];
+          const prose = document.querySelector('p.lede') || document.querySelector('main p');
+          return {
+            geist: document.fonts.check('400 16px "Geist Variable"', 'A'),
+            korean: document.fonts.check('400 16px SCDream', '\uac00'),
+            faces: [...document.fonts].map((f) => ({ family: f.family.replace(/["']/g, ''), weight: String(f.weight), status: f.status })),
+            proseFamily: prose ? getComputedStyle(prose).fontFamily : '',
+            // Playwright's request start time is relative to the Unix epoch.
+            firstPaint: paint ? performance.timeOrigin + paint.startTime : null,
+          };
+        });
         const bytes = (await Promise.all(otf.map((r) => r.sizes()))).reduce((n, x) => n + x.responseBodySize, 0);
-        const geist = info.geist && info.faces.some((f) => f.family === 'Geist' && f.status === 'loaded') &&
-          fontReqs.some((r) => new URL(r.url()).pathname.endsWith('/Geist-Variable.woff2'));
+        const geist = info.geist && info.faces.some((f) => f.family === 'Geist Variable' && f.status === 'loaded');
+        const starts = geistReqs.map((r) => r.timing().startTime);
+        const afterPaint = Number.isFinite(info.firstPaint) && starts.length > 0 &&
+          starts.every((start) => Number.isFinite(start) && start > 0 && start >= info.firstPaint);
+        const proseGeist = info.proseFamily.split(',')[0].trim().replace(/["']/g, '') === 'Geist Variable';
         const sc = info.faces.filter((f) => /SCDream|S-Core Dream/i.test(f.family));
         const ok = lang === 'ko' ? info.korean && sc.some((f) => f.family === 'SCDream' && f.weight === '400' && f.status === 'loaded') && bytes > 0
           : sc.length === 0 && otf.length === 0;
-        report('fonts', geist && ok, `${name}: Geist loaded ${geist}; SCDream loaded ${sc.some((f) => f.status === 'loaded')}; ${otf.length} OTF requests, ${bytes} B body`);
+        const offsets = starts.map((start) => info.firstPaint !== null && Number.isFinite(start) && start > 0
+          ? `${(start - info.firstPaint).toFixed(1)} ms` : 'unavailable');
+        report('fonts', geist && afterPaint && proseGeist && ok,
+          `${name}: Geist loaded ${geist}; Geist request starts relative to first contentful paint: ${offsets.join(', ') || 'none'} (pass ${afterPaint}); ` +
+          `prose font-family: ${info.proseFamily || 'no paragraph'}; SCDream loaded ${sc.some((f) => f.status === 'loaded')}; ${otf.length} OTF requests, ${bytes} B body`);
       } catch (error) {
         report('fonts', false, `${name}: ${error.message.split('\n')[0]}`);
       } finally {
@@ -590,12 +609,13 @@ try {
   }
   // ---- fragment clearance under the sticky block (overview, 1440 px) --------------------------
   if (want('clearance')) {
-    for (const [name, , url, kind] of PAGES) {
+    for (const [name, lang, url, kind] of PAGES) {
       if (kind !== 'overview') continue;
       const tag = `${name}#gates 1440`;
       const { ctx, page } = await newPage({ viewport: { width: 1440, height: 844 }, colorScheme: 'light', reducedMotion: 'reduce' });
       try {
         await page.goto(url + '#gates', { waitUntil: 'load' });
+        await fontsReady(page, lang);
         await settle(page);
         const c = await page.evaluate(stickyClearance, '#gates h2');
         const ok = !c.error && c.stuck.topbar && c.stuck.sub && c.scrollY > 0 && c.top >= c.bottom - 0.5;
@@ -684,6 +704,7 @@ try {
       const { ctx, page } = await newPage({ viewport: { width, height: 844 }, colorScheme: 'light', reducedMotion: 'reduce' });
       try {
         await page.goto(server.url + 'cc-doc/#tbl-editions', { waitUntil: 'load' });
+        await fontsReady(page, 'en');
         await settle(page);
         const c = await page.evaluate(stickyClearance, '#tbl-editions');
         const ok = !c.error && c.stuck.topbar && c.shown && c.top >= c.bottom - 0.5 && c.top < c.innerHeight;
@@ -738,12 +759,13 @@ try {
 
   // ---- focus ring not clipped (cc-orch tabs at 390 px; edition links at 390 and 1440 px) ---------
   if (want('focus-ring')) {
-    for (const [name, , url, kind] of PAGES) {
+    for (const [name, lang, url, kind] of PAGES) {
       for (const theme of THEMES) for (const width of WIDTHS) {
         const sels = [...(ORCH_KINDS.has(kind) ? ['nav.sn-pages a'] : []), 'nav.sn-eds a'];
         const { ctx, page } = await newPage({ viewport: { width, height: 844 }, colorScheme: theme, reducedMotion: 'reduce' });
         try {
           await page.goto(url, { waitUntil: 'load' });
+          await fontsReady(page, lang);
           const targets = await page.evaluate((sels) => {
             const shown = (a) => {
               const r = a.getBoundingClientRect();
@@ -999,7 +1021,10 @@ async function focusChanges(page, fi, id) {
 }
 
 async function fontsReady(page, lang) {
-  if (lang === 'ko') await page.waitForFunction(() => document.documentElement.classList.contains('ko-font'), undefined, { timeout: 8000 });
+  await page.waitForFunction((language) => {
+    const classes = document.documentElement.classList;
+    return classes.contains('geist-font') && (language !== 'ko' || classes.contains('ko-font'));
+  }, lang, { timeout: 8000 });
   await page.evaluate(() => document.fonts.ready);
 }
 

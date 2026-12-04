@@ -1,6 +1,6 @@
 {
   "studio": "web-style-studio",
-  "commit": "a7cdfafc0dfcf62c8aa8f2600fe1aad37da0df90",
+  "commit": "f26908106558f5d31ac50a6b5a88cc8e4b9080b2",
   "files": {
     "assets/fonts/Geist-Variable.woff2": "3626eba547294501c8a4d662c7d9ea3b49734409a4c5a1ccf12fa86429b1687e",
     "assets/fonts/GeistMono-Variable.woff2": "5d93ee62680bbec1abc5405c2658311f9396f6f9a821ef8551ec463887e600d4",
@@ -20,7 +20,7 @@
     "paper-kit/src/components/SiteFooter.astro": "d244e5d43ab5910dc3c9fc31bd9ebdb7dc351c2e69d4e5ce52a1b21efd846cf5",
     "paper-kit/src/components/SiteHeader.astro": "586a83e94b9ac4f90daf6021e44b31edd8ac0076a411924dc98c37495063346e",
     "paper-kit/src/components/SiteMap.astro": "70816dbaf5e98ad078bba79206b85120aafce7728fb3b6463f88b11dd87c01d0",
-    "paper-kit/src/layouts/BaseLayout.astro": "dd29719e1c0b9b802f71064cf2d2db0bc5c8719675ea652602cc65bca86505db",
+    "paper-kit/src/layouts/BaseLayout.astro": "444e8a12ec3c3662cb1998b1ee7968e93e94c798972f4dfc9ad8575992be4eaf",
     "paper-kit/src/lib/text.ts": "de1ef754ac28b1fed841815bd77b69aec3d8ed1e026f2763c923658fb98b578d",
     "paper-kit/src/lib/ui.ts": "3656f5dab8f46867fe8118faca072334a91b55d900622ea57b72bea2881252ec",
     "paper-kit/src/lib/url.ts": "f9401f3f1f39d664c444f4c622c59e9ec729ef2f3e56f317923b2161d5780200",

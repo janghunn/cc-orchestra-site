@@ -69,11 +69,14 @@ class Shell(HTMLParser):
         self.theme = []
         self.licences = []
         self.wrap = False
+        self.geist_preloads = []
 
     def handle_starttag(self, tag, attributes):
         attrs = dict(attributes)
         classes = attrs.get("class", "").split()
         self.wrap |= "wrap" in classes
+        if tag == "link" and attrs.get("rel") == "preload" and "Geist" in attrs.get("href", ""):
+            self.geist_preloads.append(attrs["href"])
         if tag == "footer":
             self.footer = True
         if self.footer and "foot-credit" in classes:
@@ -97,6 +100,8 @@ for lang in ("en", "ko"):
         shell = Shell()
         shell.feed(html)
         assert not shell.wrap, page
+        assert not shell.geist_preloads, (page, shell.geist_preloads)
+        assert "cc-geistfont" in html, page
         assert shell.credit == (lang == "ko"), page
         assert len(shell.theme) == 1 and "aria-label" not in shell.theme[0], page
         assert shell.theme[0].get("aria-pressed") == "false", page
@@ -117,11 +122,18 @@ assert "MutationObserver" in js and "color-scheme" in js and "data-theme" in js
 assert not re.search(r"theme\.setAttribute\(['\"]aria-label", (repo / "src/js/language.js").read_text())
 css = (out / "assets/site.css").read_text()
 assert "var(--font-ko)" in css and "Korean Fallback" not in css
+for family, adjust in (("Geist Fallback", "104.74%"), ("Geist Mono Fallback", "99.98%")):
+    face = re.search(r'@font-face\s*\{[^}]*font-family:\s*["\']?' + family + r'["\']?;[^}]*}', css)[0]
+    assert "local(" in face and "url(" not in face and re.search(r"size-adjust:\s*" + adjust, face)
+mobile_tabs = re.search(r"@media\s*\(max-width:\s*479px\)\s*\{\s*\.sn-pages ul\s*\{([^}]+)\}", css)
+assert mobile_tabs and all(re.search(rule, mobile_tabs[1]) for rule in (
+    r"gap:\s*var\(--s1\)", r"padding-inline:\s*6px", r"scroll-padding-inline:\s*6px"
+)), "mobile tabs need a tighter gap and focus-ring clearance"
 hero = re.search(r'(?:^|})\s*\.hero\s*\{([^}]+)\}', css, re.MULTILINE)[1]
 assert "background" not in hero and "border-bottom" in hero
 PY_OUTPUT
 then
-  ok "b0b font routing and bytes, footer links, pressed-state label, and hero frame"
+  ok "b0b deferred font routing, mobile tab clearance, footer links, pressed-state label, and hero frame"
 else
   bad "b0b output regressed"
 fi

@@ -235,7 +235,10 @@ reviewed branch must be merged into `main` before the push; a push of the empty 
 ## Fonts
 
 All content pages self-host variable Geist and Geist Mono from `dist/fonts/` under the SIL Open
-Font License in `OFL-Geist.txt`. Korean pages also load S-Core Dream weights 400 and 700 from
+Font License in `OFL-Geist.txt`. With JavaScript enabled, a first visit starts with metric-matched
+local fallbacks. The site loads Geist after the window load event and first contentful paint,
+then switches the font stacks together. Returning visits activate Geist immediately and use the HTTP cache when available.
+With JavaScript disabled, Geist loads normally with font swapping. Korean pages also load S-Core Dream weights 400 and 700 from
 `dist/fonts/ko/` after first paint. The official OTF files are distributed unchanged with their
 checksums and licence notes. The footers link both licences, and Korean footers retain the S-Core Dream credit.
 

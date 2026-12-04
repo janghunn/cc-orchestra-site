@@ -66,6 +66,38 @@ html[lang="ko"] {
   --font-mono: "Geist Mono", var(--font-ko), monospace;
 }
 
+/* Measured from the variable Geist files at weight 400 against Liberation Sans and Mono. */
+@font-face {
+  font-family: "Geist Fallback";
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("LiberationSans-Regular"), local("Arimo");
+  size-adjust: 104.74%;
+  ascent-override: 95.96%;
+  descent-override: 28.17%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Geist Mono Fallback";
+  src: local("Courier New"), local("CourierNewPSMT"), local("Liberation Mono"), local("LiberationMono-Regular"), local("Cousine");
+  size-adjust: 99.98%;
+  ascent-override: 100.52%;
+  descent-override: 29.50%;
+  line-gap-override: 0%;
+}
+html.js {
+  --latin-sans: "Geist Variable", "Geist Fallback";
+  --latin-mono: "Geist Mono", "Geist Mono Fallback";
+  --font-sans: var(--latin-sans), "S-Core Dream", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+  --font-mono: var(--latin-mono), "S-Core Dream", ui-monospace, monospace;
+}
+html.js:not(.geist-font) {
+  --latin-sans: "Geist Fallback";
+  --latin-mono: "Geist Mono Fallback";
+}
+html.js[lang="ko"] {
+  --font-sans: var(--latin-sans), var(--font-ko);
+  --font-mono: var(--latin-mono), var(--font-ko), monospace;
+}
+
 /* ACCENT: paper-kit teal registration. */
 :root {
   --color-accent: #00766c;
@@ -124,6 +156,14 @@ header[data-pk="site-header"] .sn-eds { display: none; }
 :is(.sn-eds, .sn-pages, .sn-toc, .sn-foot) ul { margin: 0; padding: 0; list-style: none; }
 :is(.sn-eds, .sn-pages, .sn-toc) a { padding-inline: var(--s2); white-space: nowrap; }
 :is(.sn-eds, .sn-pages, .sn-toc) a:focus-visible { outline-offset: -3px; }
+/* Give the first and last tab room for a 3 px outline and its 3 px offset. */
+@media (max-width: 479px) {
+  .sn-pages ul {
+    gap: var(--s1);
+    padding-inline: 6px;
+    scroll-padding-inline: 6px;
+  }
+}
 @media (min-width: 860px) {
   :root:has(.sn-sub:not(.sn-project)) { --sn-stick: calc(var(--nav-h) + var(--sn-sub-h) + 2px); }
   header[data-pk="site-header"] .sn-eds { display: block; }
@@ -335,12 +375,12 @@ html[lang="ko"] .kicker { letter-spacing: 0; }
 
 /* Reveal on scroll is enabled after the observer is ready. */
 .rv { opacity: 1; transform: none; }
-.js .rv {
+.reveal-ready .rv {
   opacity: 0;
   transform: translateY(16px);
   transition: opacity var(--dur-slow) var(--ease), transform var(--dur-slow) var(--ease);
 }
-.js .rv.is-in { opacity: 1; transform: none; }
+.reveal-ready .rv.is-in { opacity: 1; transform: none; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
@@ -348,7 +388,7 @@ html[lang="ko"] .kicker { letter-spacing: 0; }
     animation: none !important;
     transition: none !important;
   }
-  .js .rv { opacity: 1; transform: none; }
+  .reveal-ready .rv { opacity: 1; transform: none; }
 }
 
 .fam-a { --fam: var(--fam-a); --fam-text: var(--fam-a-text); --fam-tint: var(--fam-a-tint); }
@@ -1147,10 +1187,10 @@ html[lang="ko"] .hero h1 { max-width: 18ch; font-weight: 700; line-height: 1.25;
 .vb.has-hl .vb-link { opacity: .3; }
 .vb .vb-link.is-hl { stroke: var(--ink); stroke-width: 2.5; opacity: 1; }
 /* one reveal: the links fade in after the columns */
-.js .vb.rv .vb-link { opacity: 0; transition: opacity var(--dur-slow) var(--ease); transition-delay: calc(300ms + var(--i) * 120ms); }
-.js .vb.rv.is-in .vb-link { opacity: .7; }
-.js .vb.rv.is-in.has-hl .vb-link { opacity: .3; transition-delay: 0s; }
-.js .vb.rv.is-in .vb-link.is-hl { opacity: 1; transition-delay: 0s; }
+.reveal-ready .vb.rv .vb-link { opacity: 0; transition: opacity var(--dur-slow) var(--ease); transition-delay: calc(300ms + var(--i) * 120ms); }
+.reveal-ready .vb.rv.is-in .vb-link { opacity: .7; }
+.reveal-ready .vb.rv.is-in.has-hl .vb-link { opacity: .3; transition-delay: 0s; }
+.reveal-ready .vb.rv.is-in .vb-link.is-hl { opacity: 1; transition-delay: 0s; }
 
 /* ---------- 06. lifecycle tree (code panel) ---------- */
 .tree-panel {
@@ -1192,8 +1232,8 @@ html[lang="ko"] .hero h1 { max-width: 18ch; font-weight: 700; line-height: 1.25;
 @media (min-width: 640px) {
   .tree li { grid-template-columns: minmax(11.5em, auto) minmax(0, 1fr); align-items: baseline; }
 }
-.js .figure.rv:has(#fig-lifecycle) .tree li { opacity: 0; transform: translateX(-8px); transition: opacity 420ms var(--ease), transform 420ms var(--ease); transition-delay: calc(150ms + var(--i) * 55ms); }
-.js .figure.rv:has(#fig-lifecycle).is-in .tree li { opacity: 1; transform: none; }
+.reveal-ready .figure.rv:has(#fig-lifecycle) .tree li { opacity: 0; transform: translateX(-8px); transition: opacity 420ms var(--ease), transform 420ms var(--ease); transition-delay: calc(150ms + var(--i) * 55ms); }
+.reveal-ready .figure.rv:has(#fig-lifecycle).is-in .tree li { opacity: 1; transform: none; }
 
 /* ---------- 07. helpers (kit feature tiles) ---------- */
 .hcards { display: grid; gap: var(--sp-4); margin: 0; padding: 0; list-style: none; }
@@ -1206,7 +1246,7 @@ html[lang="ko"] .hero h1 { max-width: 18ch; font-weight: 700; line-height: 1.25;
   border-radius: var(--r);
   background: var(--surface);
 }
-.js .hcard.rv { transition-delay: calc(var(--i) * 70ms); }
+.reveal-ready .hcard.rv { transition-delay: calc(var(--i) * 70ms); }
 .hcard h3 { margin: var(--sp-3) 0 6px; font-size: 1.0625rem; }
 .hcard h3 code { padding: 0; border: 0; background: none; font-size: 1em; }
 .hcard p { margin: 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.6; }
@@ -1247,7 +1287,7 @@ html[lang="ko"] .hero h1 { max-width: 18ch; font-weight: 700; line-height: 1.25;
   line-height: 1.6;
 }
 .limits .ico { margin-top: 2px; color: var(--muted); }
-.js .limits li.rv { transition-delay: calc(var(--i) * 60ms); }
+.reveal-ready .limits li.rv { transition-delay: calc(var(--i) * 60ms); }
 
 /* ---------- 09. FAQ (kit: 2px rules, accent chevron before the question) ---------- */
 .faq { max-width: 860px; border-top: 2px solid var(--line); }
@@ -1304,13 +1344,13 @@ html[lang="ko"] .hero h1 { max-width: 18ch; font-weight: 700; line-height: 1.25;
 /* ---------- motion control ---------- */
 /* "Pause motion" (html.motion-off) = the reduced-motion picture, for this page and the saved choice */
 .motion-off *, .motion-off *::before, .motion-off *::after { animation: none !important; transition: none !important; }
-.js.motion-off .rv { opacity: 1; transform: none; }
-.js.motion-off .figure.rv:has(#fig-lifecycle) .tree li, .js.motion-off .vb.rv .vb-link { opacity: 1; transform: none; }
-.js.motion-off .vb.rv.has-hl .vb-link { opacity: .3; }
-.js.motion-off .vb.rv .vb-link.is-hl { opacity: 1; }
+.reveal-ready.motion-off .rv { opacity: 1; transform: none; }
+.reveal-ready.motion-off .figure.rv:has(#fig-lifecycle) .tree li, .reveal-ready.motion-off .vb.rv .vb-link { opacity: 1; transform: none; }
+.reveal-ready.motion-off .vb.rv.has-hl .vb-link { opacity: .3; }
+.reveal-ready.motion-off .vb.rv .vb-link.is-hl { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
   .motion-btn { display: none; }
-  .js .figure.rv:has(#fig-lifecycle) .tree li { opacity: 1; transform: none; }
+  .reveal-ready .figure.rv:has(#fig-lifecycle) .tree li { opacity: 1; transform: none; }
 }
 
 /* ---------- shared bits ---------- */
@@ -1630,7 +1670,7 @@ html[lang="ko"] .hero h1 { max-width: 18ch; font-weight: 700; line-height: 1.25;
   border-radius: var(--r);
   background: var(--surface);
 }
-.js .wf-tile.rv { transition-delay: calc(var(--i) * 50ms); }
+.reveal-ready .wf-tile.rv { transition-delay: calc(var(--i) * 50ms); }
 .wf-tile h3 { margin: var(--sp-3) 0 6px; font-size: 1.0625rem; line-height: 1.3; }
 .wf-tile h3 code, .wf-tile p code { font-size: .84em; }
 .wf-tile p { margin: 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.6; }
@@ -1708,8 +1748,8 @@ html[lang="ko"] .hero h1 { max-width: 18ch; font-weight: 700; line-height: 1.25;
   border-bottom: 2px solid var(--control);
   transform: rotate(45deg);
 }
-.js .wf-fig.rv .wf-step { opacity: 0; transform: translateY(8px); transition: opacity 420ms var(--ease), transform 420ms var(--ease); transition-delay: calc(200ms + var(--i) * 80ms); }
-.js .wf-fig.rv.is-in .wf-step { opacity: 1; transform: none; }
+.reveal-ready .wf-fig.rv .wf-step { opacity: 0; transform: translateY(8px); transition: opacity 420ms var(--ease), transform 420ms var(--ease); transition-delay: calc(200ms + var(--i) * 80ms); }
+.reveal-ready .wf-fig.rv.is-in .wf-step { opacity: 1; transform: none; }
 
 /* the reviewer cycle: a dashed return path from the last step (Gate) back to the second (Review),
    along the right edge on phones and under the row from 1024 px. Each step from the second on draws its
@@ -1911,11 +1951,11 @@ html[lang="ko"] .hero h1 { max-width: 18ch; font-weight: 700; line-height: 1.25;
   line-height: 1.55;
 }
 .wf-tips .ico { flex: none; width: 22px; height: 22px; margin-top: -1px; padding: 3px; border-radius: 50%; color: var(--on-accent); background: var(--accent); stroke-width: 3; }
-.js .wf-manual li.rv, .js .wf-tips li.rv { transition-delay: calc(var(--i) * 50ms); }
+.reveal-ready .wf-manual li.rv, .reveal-ready .wf-tips li.rv { transition-delay: calc(var(--i) * 50ms); }
 
 /* ---------- motion control ---------- */
-.js.motion-off .wf-fig.rv .wf-step { opacity: 1; transform: none; }
-@media (prefers-reduced-motion: reduce) { .js .wf-fig.rv .wf-step { opacity: 1; transform: none; } }
+.reveal-ready.motion-off .wf-fig.rv .wf-step { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .reveal-ready .wf-fig.rv .wf-step { opacity: 1; transform: none; } }
 
 /* Beginners’ guide and document edition. */
 .gd .gd-toc { justify-self: stretch; padding: var(--sp-4) var(--sp-5); border: 2px solid var(--line); border-radius: var(--r); background: var(--bg); }
