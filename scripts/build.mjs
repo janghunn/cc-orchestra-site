@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { decodeHTMLStrict } from 'entities';
+import { transformWithEsbuild } from 'vite';
 import { koreanSourceFiles, withLock } from '../kit/vendor.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -717,13 +718,17 @@ function postprocess(out, pages, SITE) {
   }
 }
 
-function build(opts, stage) {
+async function build(opts, stage) {
   const SITE = siteUrl();
   const state = prepare(opts, SITE);
   const out = path.join(stage, 'output');
   renderAstro(stage, out, state, SITE);
   emitRedirects(out, state, SITE);
   checkUsage(state);
+  for (const asset of ['assets/site.css', 'assets/site.js']) {
+    const { code } = await transformWithEsbuild(read(path.join(out, asset)), asset, { minify: true });
+    write(out, asset, code);
+  }
   postprocess(out, state.pages, SITE);
   fs.rmSync(path.join(out, '.paper-kit-output'), { force: true });
   write(out, '.nojekyll', '');
@@ -824,7 +829,7 @@ function compare(actual, expected) {
   console.log(`compare: PASS (${left.size} files)`);
 }
 
-function main() {
+async function main() {
   let stage;
   function cleanup() {
     if (stage) fs.rmSync(stage, { recursive: true, force: true });
@@ -850,7 +855,7 @@ function main() {
         fs.cpSync(reference, expected, { recursive: true, dereference: true });
       });
     }
-    const { out, SITE } = build(opts, stage);
+    const { out, SITE } = await build(opts, stage);
     if (opts.compare) compare(out, expected);
     else {
       publish(out, opts.out);

@@ -113,10 +113,11 @@ for lang in ("en", "ko"):
             assert (page.parent / local.path).is_file(), href
 
 js = (out / "assets/site.js").read_text()
-assert "syncColorScheme" in js and not re.search(r"theme\.setAttribute\(['\"]aria-label", js)
+assert "MutationObserver" in js and "color-scheme" in js and "data-theme" in js
+assert not re.search(r"theme\.setAttribute\(['\"]aria-label", (repo / "src/js/language.js").read_text())
 css = (out / "assets/site.css").read_text()
 assert "var(--font-ko)" in css and "Korean Fallback" not in css
-hero = re.search(r'^\.hero\s*\{([^}]+)\}', css, re.MULTILINE)[1]
+hero = re.search(r'(?:^|})\s*\.hero\s*\{([^}]+)\}', css, re.MULTILINE)[1]
 assert "background" not in hero and "border-bottom" in hero
 PY_OUTPUT
 then
@@ -131,7 +132,8 @@ import sys
 from pathlib import Path
 
 dist = Path(sys.argv[1])
-css = (dist / "assets/site.css").read_text()
+css = re.sub(r"/\*.*?\*/", "", (dist / "assets/site.css").read_text(), flags=re.S)
+css = re.sub(r"\s*([{}:;>])\s*", r"\1", css)
 problems = []
 
 def check(holds, problem):
@@ -139,16 +141,17 @@ def check(holds, problem):
         problems.append(problem)
 
 def rule(selector):
-    match = re.search(r"^" + re.escape(selector) + r"\s*\{([^}]+)\}", css, re.M)
+    selector = selector.replace(" > ", ">")
+    match = re.search(r"(?:^|})\s*" + re.escape(selector) + r"\{([^}]+)\}", css)
     return match[1] if match else ""
 
 grid = rule(".pj-eds")
-check("display: grid" in grid and "grid-template-columns" not in grid and bool(re.search(
+check("display:grid" in grid and "grid-template-columns" not in grid and bool(re.search(
     r"@media\s*\(min-width:\s*1024px\)\s*\{\s*\.pj-eds\s*\{\s*grid-template-columns:\s*repeat\(2,", css)),
     "edition cards need one column below 1024px and two columns from 1024px")
-check("display: grid" in rule(".pj-pages li"), "page links and descriptions need separate rows")
+check("display:grid" in rule(".pj-pages li"), "page links and descriptions need separate rows")
 fits = rule(".pj-fits li")
-check("display: flex" in fits and not re.search(r"\b(?:border|background|padding)\s*:", fits),
+check("display:flex" in fits and not re.search(r"\b(?:border|background|padding)\s*:", fits),
       "fit items need a plain checklist")
 
 for file in ("index.html", "ko/index.html"):
@@ -173,6 +176,37 @@ then
   ok "b0c responsive edition cards, separate page rows, plain fit lists, and single figure frames"
 else
   bad "b0c landing or figure layout regressed"
+fi
+
+if python3 - "$W/dist$n" <<'PY_NOTES'
+import re
+import sys
+from pathlib import Path
+
+dist = Path(sys.argv[1])
+routes = ("cc-orch", "cc-orch/workflow", "cc-orch/guide", "cc-doc")
+for lang in ("", "ko"):
+    for route in routes:
+        page = dist / lang / route / "index.html"
+        html = page.read_text()
+        notes = re.findall(r'<([a-z]+)\b[^>]*class="[^"]*\bcallout\b[^"]*"', html)
+        assert notes == ["p"], (page, notes)
+        assert re.search(r'<p class="callout[^"]*"><svg\b[^>]*aria-hidden="true"[^>]*>'
+                         r'<use href="#i-info"></use></svg><span>[^<]+</span></p>', html), page
+        assert not re.search(r'<h[1-6]\b[^>]*id="pk-callout-heading-', html), page
+PY_NOTES
+then
+  ok "b0d all eight callouts render as paragraph notes"
+else
+  bad "b0d a callout entered the heading outline"
+fi
+
+js_source_bytes=$(cat "$R/src/js/"{language,viz,loop}.js | wc -c)
+if [ "$(wc -c < "$W/dist$n/assets/site.css")" -lt "$(( $(wc -c < "$R/src/css/site.css") * 9 / 10 ))" ] &&
+   [ "$(wc -c < "$W/dist$n/assets/site.js")" -lt "$(( js_source_bytes * 9 / 10 ))" ]; then
+  ok "b0e published CSS and JS are each at least 10 percent smaller"
+else
+  bad "b0e the published site assets were not minified"
 fi
 
 fresh; json content/en.json 'j.meta.langName = "{{f:toString}}"'
@@ -233,6 +267,16 @@ if [ "$first" = 0 ] && [ "$second" = 0 ]; then
 else
   bad "b10 first concurrent build, exit $first" "$W/concurrent1"
   bad "b10 second concurrent build, exit $second" "$W/concurrent2"
+fi
+
+fresh
+cp -a "$W/dist1" "$W/minify-before"
+printf '\nconst invalidJavaScript = ;\n' >>"$R/src/js/language.js"
+run 1 "b12 a minifier error preserves the previous output" "Transform failed" --out "$W/dist1"
+if diff -qr "$W/minify-before" "$W/dist1"; then
+  ok "b12b the previous output still matches byte for byte"
+else
+  bad "b12b the previous output changed after a minifier error"
 fi
 
 echo "# build tests: $pass passed, $fail failed"

@@ -4,7 +4,6 @@ import PageShell from '../shell/PageShell.astro'
 import { pageCopy } from '../../lib/copy'
 import ScrollRegion from '../ScrollRegion.astro'
 import Card from '../Card.astro'
-import Callout from '../Callout.astro'
 const { lang } = Astro.props
 const copy = pageCopy('guide', lang)
 const { t, a, cap, v, items, urls } = copy
@@ -68,7 +67,7 @@ const { t, a, cap, v, items, urls } = copy
         {items('roles.steps').map((itemPath, index) => <Fragment><li class="rv" style={'--i:' + index}><span class="gd-step-n" aria-hidden="true">{(index + 1)}</span><h3><Fragment set:html={t(itemPath + '.title')} /></h3><p><Fragment set:html={t(itemPath + '.text')} /></p></li>
         </Fragment>)}
       </ol>
-      <div class="callout gd-note"><Callout title={a('roles.hooks')}><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg></Callout></div>
+      <p class="callout gd-note"><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg><span><Fragment set:html={t('roles.hooks')} /></span></p>
     </div>
   </section>
 

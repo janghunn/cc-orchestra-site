@@ -8,7 +8,6 @@ import GatesFigure from '../figures/GatesFigure.astro'
 import ProvidersFigure from '../figures/ProvidersFigure.astro'
 import LifecycleFigure from '../figures/LifecycleFigure.astro'
 import ScrollRegion from '../ScrollRegion.astro'
-import Callout from '../Callout.astro'
 const { lang } = Astro.props
 const copy = pageCopy('overview', lang)
 const { t, a, cap, v, items } = copy
@@ -149,7 +148,7 @@ const { t, a, cap, v, items } = copy
         <p class="sub"><Fragment set:html={t('providers.p')} /></p>
       </div>
       <ProvidersFigure {copy} />
-      <div class="callout rv"><Callout title={a('providers.note')}><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg></Callout></div>
+      <p class="callout rv"><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg><span><Fragment set:html={t('providers.note')} /></span></p>
     </div>
   </section>
 

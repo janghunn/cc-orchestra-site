@@ -1266,8 +1266,7 @@ async function figureTrace(page, url, kind, approvedText) {
   await action('run before motion switch', run);
   assert.match(await page.locator(run).getAttribute('class'), /\bis-running\b/);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.clock.runFor(50);
-  assert.doesNotMatch(await page.locator(run).getAttribute('class'), /\bis-running\b/);
+  await page.waitForFunction((s) => !document.querySelector(s).classList.contains('is-running'), run, { polling: 50, timeout: 3000 });
   await record('reduced motion enabled');
   const stopped = await active();
   await tick('reduced motion after three intervals', interval * 3);

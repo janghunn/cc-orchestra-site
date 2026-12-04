@@ -308,16 +308,16 @@ html[lang="ko"] .kicker { letter-spacing: 0; }
 .btn[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--surface); }
 .btn-row { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
 
-/* callout (kit .callout.note): accent border, tint fill */
+/* Paragraph notes use the kit callout tokens. */
 .callout {
   display: flex;
   gap: 10px;
   max-width: var(--measure);
   margin: var(--sp-5) 0 0;
-  padding: var(--s3) var(--s4);
-  border: 2px solid var(--accent);
-  border-radius: var(--r);
-  background: var(--accent-tint);
+  padding: var(--spacing-4);
+  border: var(--border-hairline) solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
   color: var(--ink);
   font-size: var(--fs-sm);
 }
@@ -1975,6 +1975,3 @@ html[lang="ko"] .hero h1 { max-width: 18ch; font-weight: 700; line-height: 1.25;
 .page-body { min-width: 0; }
 .wf-tile { padding: 0; border: 0; background: transparent; }
 .wf-tile > article { height: 100%; }
-.callout { padding: 0; border: 0; background: transparent; }
-.callout > aside { display: flex; flex-direction: row-reverse; justify-content: flex-end; gap: var(--s2); }
-.callout > aside h3 { font: inherit; }

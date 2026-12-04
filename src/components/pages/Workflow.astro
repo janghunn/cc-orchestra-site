@@ -8,7 +8,6 @@ import ReviewsFigure from '../figures/ReviewsFigure.astro'
 import GpuFigure from '../figures/GpuFigure.astro'
 import RolesFigure from '../figures/RolesFigure.astro'
 import Card from '../Card.astro'
-import Callout from '../Callout.astro'
 const { lang } = Astro.props
 const copy = pageCopy('workflow', lang)
 const { t, a, v, items, urls } = copy
@@ -36,7 +35,7 @@ const { t, a, v, items, urls } = copy
           </Fragment>)}
           <span class="wf-orbit-core"><svg class="brand-mark" viewBox="0 0 24 24"><circle class="bm-a" cx="9" cy="12" r="6.5"/><circle class="bm-b" cx="15" cy="12" r="6.5"/></svg></span>
         </div>
-        <div class="callout wf-hero-note"><Callout title={a('hero.note')}><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg></Callout></div>
+        <p class="callout wf-hero-note"><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg><span><Fragment set:html={t('hero.note')} /></span></p>
         <button type="button" class="btn btn-ghost motion-btn" data-motion-toggle data-label-pause={a('meta.motionPause')} data-label-resume={a('meta.motionResume')}>
           <svg class="ico ico-pause" aria-hidden="true"><use href="#i-pause"/></svg><svg class="ico ico-play" aria-hidden="true"><use href="#i-play"/></svg><span data-motion-label><Fragment set:html={t('meta.motionPause')} /></span>
         </button>
