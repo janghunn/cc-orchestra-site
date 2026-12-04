@@ -21,8 +21,8 @@
 //   loop-motion  workflow pages, motion enabled: fig-loop Run (keyboard) autoplays (>= 2 stage changes
 //             within 2 x data-interval) and reads Pause; Pause, the global "Pause motion" button and a
 //             runtime switch to prefers-reduced-motion: reduce each stop it for 2 intervals
-//   fonts     Geist loads after first contentful paint and leads the prose font stack on each content page;
-//             SCDream is loaded and requested only on KO pages
+//   fonts     Geist loads after first contentful paint on the first visit; on return geist-font is set
+//             by DOMContentLoaded and Geist leads the prose font stack. SCDream loads only on KO pages.
 //   contrast  rendered foreground and backdrop, 4.5:1 for text and 3:1 for large text
 //   figures   differential controller traces and text equivalents against the frozen baseline
 //   prefix    all routes and same-origin requests remain under the Pages project prefix
@@ -195,8 +195,7 @@ try {
           const tag = `${name} ${theme}/${width}`;
           const { ctx, page, errors } = await newPage({ viewport: { width, height: 844 }, colorScheme: theme, reducedMotion: 'reduce' });
           try {
-            await page.goto(url, { waitUntil: 'load' });
-            await fontsReady(page, lang);
+            await visitWithGeist(page, url, lang);
             const overflow = () =>
               page.evaluate(() => ({
                 sw: document.documentElement.scrollWidth,
@@ -571,37 +570,45 @@ try {
       page.on('requestfinished', (r) => {
         if (/\.otf$/i.test(new URL(r.url()).pathname)) otf.push(r);
       });
+      let firstState = 'unobserved';
       try {
         await page.goto(url, { waitUntil: 'load' });
         await fontsReady(page, lang);
         const info = await page.evaluate(() => {
           const paint = performance.getEntriesByName('first-contentful-paint', 'paint')[0];
-          const prose = document.querySelector('p.lede') || document.querySelector('main p');
+          const classes = document.documentElement.classList;
+          const active = classes.contains('geist-font');
+          const later = classes.contains('geist-later');
           return {
             geist: document.fonts.check('400 16px "Geist Variable"', 'A'),
             korean: document.fonts.check('400 16px SCDream', '\uac00'),
             faces: [...document.fonts].map((f) => ({ family: f.family.replace(/["']/g, ''), weight: String(f.weight), status: f.status })),
-            proseFamily: prose ? getComputedStyle(prose).fontFamily : '',
+            fontState: active === later ? 'invalid markers' : active ? 'geist-font' : 'geist-later',
             // Playwright's request start time is relative to the Unix epoch.
             firstPaint: paint ? performance.timeOrigin + paint.startTime : null,
           };
         });
+        firstState = info.fontState;
+        const proseFamily = await page.evaluate(proseLeadingFamily);
+        const otfCount = otf.length;
         const bytes = (await Promise.all(otf.map((r) => r.sizes()))).reduce((n, x) => n + x.responseBodySize, 0);
         const geist = info.geist && info.faces.some((f) => f.family === 'Geist Variable' && f.status === 'loaded');
         const starts = geistReqs.map((r) => r.timing().startTime);
         const afterPaint = Number.isFinite(info.firstPaint) && starts.length > 0 &&
           starts.every((start) => Number.isFinite(start) && start > 0 && start >= info.firstPaint);
-        const proseGeist = info.proseFamily.split(',')[0].trim().replace(/["']/g, '') === 'Geist Variable';
+        const expectedFamily = firstState === 'geist-font' ? 'Geist Variable' : firstState === 'geist-later' ? 'Geist Fallback' : null;
         const sc = info.faces.filter((f) => /SCDream|S-Core Dream/i.test(f.family));
         const ok = lang === 'ko' ? info.korean && sc.some((f) => f.family === 'SCDream' && f.weight === '400' && f.status === 'loaded') && bytes > 0
-          : sc.length === 0 && otf.length === 0;
+          : sc.length === 0 && otfCount === 0;
         const offsets = starts.map((start) => info.firstPaint !== null && Number.isFinite(start) && start > 0
           ? `${(start - info.firstPaint).toFixed(1)} ms` : 'unavailable');
-        report('fonts', geist && afterPaint && proseGeist && ok,
-          `${name}: Geist loaded ${geist}; Geist request starts relative to first contentful paint: ${offsets.join(', ') || 'none'} (pass ${afterPaint}); ` +
-          `prose font-family: ${info.proseFamily || 'no paragraph'}; SCDream loaded ${sc.some((f) => f.status === 'loaded')}; ${otf.length} OTF requests, ${bytes} B body`);
+        await reloadWithGeist(page, lang);
+        report('fonts', geist && afterPaint && proseFamily === expectedFamily && ok,
+          `${name}: first visit ${firstState}; Geist loaded ${geist}; Geist request starts relative to first contentful paint: ${offsets.join(', ') || 'none'} (pass ${afterPaint}); ` +
+          `prose font-family: ${proseFamily || 'no paragraph'}; SCDream loaded ${sc.some((f) => f.status === 'loaded')}; ${otfCount} OTF requests, ${bytes} B body; ` +
+          'returning visit: Geist active at DOMContentLoaded and first in the prose font stack');
       } catch (error) {
-        report('fonts', false, `${name}: ${error.message.split('\n')[0]}`);
+        report('fonts', false, `${name}: first visit ${firstState}; ${error.message.split('\n')[0]}`);
       } finally {
         await ctx.close();
       }
@@ -614,8 +621,7 @@ try {
       const tag = `${name}#gates 1440`;
       const { ctx, page } = await newPage({ viewport: { width: 1440, height: 844 }, colorScheme: 'light', reducedMotion: 'reduce' });
       try {
-        await page.goto(url + '#gates', { waitUntil: 'load' });
-        await fontsReady(page, lang);
+        await visitWithGeist(page, url + '#gates', lang);
         await settle(page);
         const c = await page.evaluate(stickyClearance, '#gates h2');
         const ok = !c.error && c.stuck.topbar && c.stuck.sub && c.scrollY > 0 && c.top >= c.bottom - 0.5;
@@ -703,8 +709,7 @@ try {
       const tag = `/cc-doc/#tbl-editions ${width}`;
       const { ctx, page } = await newPage({ viewport: { width, height: 844 }, colorScheme: 'light', reducedMotion: 'reduce' });
       try {
-        await page.goto(server.url + 'cc-doc/#tbl-editions', { waitUntil: 'load' });
-        await fontsReady(page, 'en');
+        await visitWithGeist(page, server.url + 'cc-doc/#tbl-editions', 'en');
         await settle(page);
         const c = await page.evaluate(stickyClearance, '#tbl-editions');
         const ok = !c.error && c.stuck.topbar && c.shown && c.top >= c.bottom - 0.5 && c.top < c.innerHeight;
@@ -764,8 +769,7 @@ try {
         const sels = [...(ORCH_KINDS.has(kind) ? ['nav.sn-pages a'] : []), 'nav.sn-eds a'];
         const { ctx, page } = await newPage({ viewport: { width, height: 844 }, colorScheme: theme, reducedMotion: 'reduce' });
         try {
-          await page.goto(url, { waitUntil: 'load' });
-          await fontsReady(page, lang);
+          await visitWithGeist(page, url, lang);
           const targets = await page.evaluate((sels) => {
             const shown = (a) => {
               const r = a.getBoundingClientRect();
@@ -1023,9 +1027,37 @@ async function focusChanges(page, fi, id) {
 async function fontsReady(page, lang) {
   await page.waitForFunction((language) => {
     const classes = document.documentElement.classList;
-    return classes.contains('geist-font') && (language !== 'ko' || classes.contains('ko-font'));
+    return (classes.contains('geist-font') || classes.contains('geist-later')) &&
+      (language !== 'ko' || classes.contains('ko-font'));
   }, lang, { timeout: 8000 });
   await page.evaluate(() => document.fonts.ready);
+}
+
+function proseLeadingFamily() {
+  const prose = document.querySelector('p.lede') || document.querySelector('main p');
+  return prose ? getComputedStyle(prose).fontFamily.split(',')[0].trim().replace(/["']/g, '') : '';
+}
+
+async function reloadWithGeist(page, lang) {
+  await page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      window.qaGeistAtDomContentLoaded = document.documentElement.classList.contains('geist-font');
+    }, { once: true });
+  });
+  const url = page.url();
+  // Reload always creates a new document, even when the test URL has a fragment.
+  const response = await page.reload({ waitUntil: 'load' });
+  assert.equal(page.url(), url, 'Returning visit changed the URL');
+  assert.equal(await page.evaluate(() => window.qaGeistAtDomContentLoaded), true, 'Returning visit lacked geist-font at DOMContentLoaded');
+  await fontsReady(page, lang);
+  assert.equal(await page.evaluate(proseLeadingFamily), 'Geist Variable', 'Returning prose does not lead with Geist Variable');
+  return response;
+}
+
+async function visitWithGeist(page, url, lang) {
+  await page.goto(url, { waitUntil: 'load' });
+  await fontsReady(page, lang);
+  return reloadWithGeist(page, lang);
 }
 
 // Collect CSS colors in the browser's sRGB canvas space, then composite the text and
@@ -1105,10 +1137,9 @@ async function captureShots() {
     for (const [route, lang, url, kind] of PAGES) for (const theme of THEMES) for (const width of WIDTHS) {
       const { ctx, page, errors } = await newPage({ viewport: { width, height: 844 }, colorScheme: theme, reducedMotion: 'reduce' });
       try {
-        const response = await page.goto(url, { waitUntil: 'load' });
+        const response = await visitWithGeist(page, url, lang);
         assert.equal(response?.status(), 200, route);
         assert.equal(page.url(), url, route);
-        await fontsReady(page, lang);
         assert.deepEqual(errors, [], route);
         assert.equal(await page.locator('html').getAttribute('data-theme'), theme);
         const file = `${kind}-${lang}-${theme}-${width}.png`;
@@ -1126,7 +1157,8 @@ async function captureShots() {
     }
     assert.equal(shots.length, 40);
     assert.equal(foreign.size, 0, 'external request during screenshots');
-    fs.writeFileSync(path.join(SHOTS, 'shots.json'), JSON.stringify({ commit, shots }, null, 2) + '\n', { flag: 'wx' });
+    const fontState = 'returning visit (Geist from first paint)';
+    fs.writeFileSync(path.join(SHOTS, 'shots.json'), JSON.stringify({ commit, fontState, shots }, null, 2) + '\n', { flag: 'wx' });
     report('shots', true, `${shots.length} PNGs and shots.json in ${SHOTS}`);
   } catch (error) {
     fs.rmSync(SHOTS, { recursive: true, force: true });

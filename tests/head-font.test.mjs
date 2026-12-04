@@ -8,7 +8,7 @@ const head = readFileSync(new URL('../src/js/head.js', import.meta.url), 'utf8')
   .replace(/\/\* @(project|en|ko)-only \*\/[\s\S]*?\/\* @end-\1-only \*\//g, '');
 const expectedFonts = ['400 1em "Geist Variable"', '700 1em "Geist Variable"', '400 1em "Geist Mono"'];
 
-function page({ painted = false, cached = false, fontAPI = true, promise = true, paintTiming = true } = {}) {
+function page({ painted = false, cached = false, fontAPI = true, promise = true, paintTiming = true, boxes = null } = {}) {
   const classes = new Set();
   const storage = new Map(cached ? [['cc-geistfont', '1']] : []);
   const listeners = new Map();
@@ -17,7 +17,10 @@ function page({ painted = false, cached = false, fontAPI = true, promise = true,
   const requests = [];
   let paintObserver;
   let disconnected = false;
-  const document = { documentElement: { classList: { add: (name) => classes.add(name) } } };
+  const document = { documentElement: { classList: {
+    add: (name) => classes.add(name),
+    remove: (name) => classes.delete(name),
+  } } };
   if (fontAPI) {
     document.fonts = {
       load: (font) => new Promise((resolve, reject) => requests.push({ font, resolve, reject })),
@@ -33,6 +36,20 @@ function page({ painted = false, cached = false, fontAPI = true, promise = true,
     setTimeout: (callback, delay) => timers.push({ callback, delay }),
     requestAnimationFrame: (callback) => frames.push(callback),
   };
+  if (boxes) {
+    document.body = {
+      querySelectorAll: () => boxes.map(({ before, after, display = 'block' }) => ({
+        display,
+        getBoundingClientRect() {
+          const [left, top, width, height] = classes.has('geist-font') ? after : before;
+          return { left, top, width, height, right: left + width, bottom: top + height };
+        },
+      })),
+    };
+    window.innerWidth = 400;
+    window.innerHeight = 800;
+    window.getComputedStyle = (element) => ({ display: element.display });
+  }
   if (paintTiming) {
     window.performance = { getEntriesByName: (name) => name === 'first-contentful-paint' && painted ? [{}] : [] };
     window.PerformanceObserver = class {
@@ -105,4 +122,50 @@ test('browsers without paint timing wait for a fallback frame after load', () =>
   p.frames.shift()();
   assert.deepEqual(p.requests.map(({ font }) => font), expectedFonts);
   assert.ok(!p.classes.has('geist-font'));
+});
+
+async function firstVisit(boxes) {
+  const p = page({ painted: true, boxes });
+  p.load();
+  p.timers.shift().callback();
+  for (const request of p.requests) request.resolve();
+  await setImmediate();
+  assert.equal(p.storage.get('cc-geistfont'), '1');
+  return p;
+}
+
+test('movement under 3 px keeps the font switch', async () => {
+  const p = await firstVisit([{ before: [0, 0, 400, 800], after: [0, 2.99, 400, 800] }]);
+  assert.ok(p.classes.has('geist-font'));
+  assert.ok(!p.classes.has('geist-later'));
+});
+
+test('visible movement at and above 3 px defers the switch until the next visit', async () => {
+  for (const dx of [3, 40]) {
+    const boxes = [{ before: [0, 0, 400, 800], after: [dx, 0, 400, 800] }];
+    const p = await firstVisit(boxes);
+    assert.ok(!p.classes.has('geist-font'));
+    assert.ok(p.classes.has('geist-later'));
+    const next = page({ cached: p.storage.get('cc-geistfont') === '1', boxes });
+    assert.ok(next.classes.has('geist-font'));
+    assert.ok(!next.classes.has('geist-later'));
+    assert.equal(next.requests.length, 0);
+  }
+});
+
+test('off-screen, inline, and empty boxes do not defer the switch', async () => {
+  const p = await firstVisit([
+    { before: [0, 801, 400, 800], after: [0, 100, 400, 800] },
+    { before: [0, 0, 400, 400], after: [0, 200, 400, 400], display: 'inline-block' },
+    { before: [20, 20, 0, 0], after: [120, 120, 400, 400] },
+  ]);
+  assert.ok(p.classes.has('geist-font'));
+  assert.ok(!p.classes.has('geist-later'));
+});
+
+test('the impact area is the clipped union of the two boxes', async () => {
+  const p = await firstVisit([{ before: [-120, 0, 200, 100], after: [-100, 0, 200, 100] }]);
+  assert.ok(p.classes.has('geist-font'));
+  const disjoint = await firstVisit([{ before: [0, 100, 10, 20], after: [120, 100, 10, 20] }]);
+  assert.ok(disjoint.classes.has('geist-font'));
 });

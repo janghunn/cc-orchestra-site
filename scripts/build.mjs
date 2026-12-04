@@ -673,7 +673,21 @@ function assetReferences(source, file, rewrite) {
     });
 }
 
-function postprocess(out, pages, SITE) {
+async function minifyInlineScripts(html, file) {
+  const parts = [];
+  let end = 0;
+  for (const [index, match] of [...html.matchAll(HTML_SEGMENT)].entries()) {
+    const [tag, open, type, body, close] = match;
+    if (type?.toLowerCase() !== 'script' || /\ssrc\s*=/i.test(open)) continue;
+    const { code } = await transformWithEsbuild(body, `${file}-inline-${index}.js`, { minify: true });
+    parts.push(html.slice(end, match.index), open, code.trim(), close);
+    end = match.index + tag.length;
+  }
+  parts.push(html.slice(end));
+  return parts.join('');
+}
+
+async function postprocess(out, pages, SITE) {
   const legacy = readJson(path.join(REPO, 'content/legacy-fragments.json'));
   if (!Array.isArray(legacy) || legacy.length !== 43 || legacy.some((id) => typeof id !== 'string' || !id) ||
       new Set(legacy).size !== legacy.length) fail('invalid frozen legacy fragment list');
@@ -712,7 +726,8 @@ function postprocess(out, pages, SITE) {
   }
   for (const file of outputFiles(out).filter((f) => /\.(?:html|css|[cm]?js)$/.test(f))) {
     const source = read(path.join(out, file));
-    const rewritten = assetReferences(source, file, true);
+    const compact = file.endsWith('.html') ? await minifyInlineScripts(source, file) : source;
+    const rewritten = assetReferences(compact, file, true);
     assetReferences(rewritten, file, false);
     if (rewritten !== source) write(out, file, rewritten);
   }
@@ -729,7 +744,7 @@ async function build(opts, stage) {
     const { code } = await transformWithEsbuild(read(path.join(out, asset)), asset, { minify: true });
     write(out, asset, code);
   }
-  postprocess(out, state.pages, SITE);
+  await postprocess(out, state.pages, SITE);
   fs.rmSync(path.join(out, '.paper-kit-output'), { force: true });
   write(out, '.nojekyll', '');
   write(out, MARKER, MARKER_TEXT);

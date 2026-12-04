@@ -101,7 +101,9 @@ for lang in ("en", "ko"):
         shell.feed(html)
         assert not shell.wrap, page
         assert not shell.geist_preloads, (page, shell.geist_preloads)
-        assert "cc-geistfont" in html, page
+        scripts = re.findall(r'<script\b(?![^>]*\ssrc\s*=)[^>]*>(.*?)</script>', html, re.S)
+        assert any("cc-geistfont" in script for script in scripts), page
+        assert all(len(script.strip().splitlines()) == 1 for script in scripts), page
         assert shell.credit == (lang == "ko"), page
         assert len(shell.theme) == 1 and "aria-label" not in shell.theme[0], page
         assert shell.theme[0].get("aria-pressed") == "false", page
@@ -116,6 +118,12 @@ for lang in ("en", "ko"):
             local = urlsplit(href)
             assert not local.netloc and not local.path.startswith("/"), href
             assert (page.parent / local.path).is_file(), href
+
+for lang in ("", "ko"):
+    for route in ("guide", "workflow"):
+        page = out / lang / route / "index.html"
+        scripts = re.findall(r'<script\b(?![^>]*\ssrc\s*=)[^>]*>(.*?)</script>', page.read_text(), re.S)
+        assert len(scripts) == 1 and len(scripts[0].strip().splitlines()) == 1, page
 
 js = (out / "assets/site.js").read_text()
 assert "MutationObserver" in js and "color-scheme" in js and "data-theme" in js
