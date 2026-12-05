@@ -26,7 +26,7 @@
     "h1": "제 논문 프로젝트는 <em>자동화된 연구 루프로 돌아갑니다.</em>",
     "lede": "세 프로젝트에서 실험, 원고 섹션, review가 모두 cc-orch 작업입니다. Codex가 만들고 Claude가 확인하며 스크립트가 결과를 논문으로 옮깁니다.",
     "note": "프로젝트는 A, B, C라고 부르며 내용·관련 인물·머신은 싣지 않았습니다. 예시 산출물은 합성한 것이며 ‘예시’ 표시가 붙어 있습니다.",
-    "ctaPrimary": "개관 보기",
+    "ctaPrimary": "전체 흐름 보기",
     "ctaSecondary": "cc-orch 개관"
   },
   "loop": {
@@ -110,12 +110,12 @@
       {
         "icon": "branch",
         "title": "작업마다 commit하는 쪽은 하나",
-        "text": "작업 lead만 명시한 경로로 <code>orch/*</code> 브랜치에 commit하고 merge는 제가 합니다. 예전의 Stop hook 자동 commit은 다른 작업의 파일을 commit에 쓸어 넣고 push 실패를 숨길 수 있어서 없앴습니다."
+        "text": "작업 lead만 명시한 경로로 <code>orch/*</code> 브랜치에 commit합니다. 예전의 Stop hook 자동 commit은 다른 작업의 파일을 commit에 쓸어 넣고 push 실패를 숨길 수 있어서 없앴습니다."
       },
       {
         "icon": "worktree",
         "title": "lead마다 worktree 하나",
-        "text": "lead마다 자기 git worktree에서 작업마다 브랜치 하나로 일하므로, 병렬 작업이 index를 공유하지 않습니다. 2026-11-04 기준으로 프로젝트 B와 C에는 각각 16개와 18개가 있었습니다."
+        "text": "lead마다 자기 git worktree에서 작업마다 브랜치 하나로 일하므로 병렬 작업이 index를 공유하지 않습니다. 2026-11-04에 worktree는 프로젝트 B에 16개, C에 18개였습니다."
       },
       {
         "icon": "repo",
@@ -135,27 +135,27 @@
       {
         "icon": "review",
         "title": "모든 작업에 mock reviewer",
-        "text": "Codex reviewer와 Claude Opus reviewer가 서로 보지 않고 목표 학회의 review 양식으로 각 작업을 review합니다. 열린 major issue가 있으면 통과하지 않습니다."
+        "text": "Codex와 Claude Opus reviewer가 서로의 review를 보지 않고 목표 학회 양식으로 작업마다 확인합니다. 열린 major issue가 있으면 PASS할 수 없습니다."
       },
       {
         "icon": "cross",
         "title": "두 계열이 서로 확인",
-        "text": "Codex가 수정하고 측정하며 Claude lead가 스토리라인과 분석을 감사합니다. 프로젝트 A에서는 Codex review가 통계 오류를 찾았고 별도 작업이 이를 고쳤습니다."
+        "text": "Codex가 수정하고 측정합니다. Claude lead는 스토리라인과 분석을 점검합니다. 프로젝트 A에서는 Codex review가 통계 오류를 찾아 별도 작업에서 고쳤습니다."
       },
       {
         "icon": "pen",
         "title": "글쓰기 스타일 skill",
-        "text": "<code>paper-writing-style</code>은 한 저자의 출판 논문을 번호 붙은 규칙, 표현 모음, checklist로 정리합니다. 수치와 인용을 지키고 빠진 근거를 표시하며 문장을 복사하지 않습니다."
+        "text": "<code>paper-writing-style</code>은 한 저자의 출판 논문에서 번호 붙은 규칙, 표현 모음, checklist를 뽑습니다. 수치와 인용을 지키고 빠진 근거를 표시하며 문장을 복사하지 않습니다."
       },
       {
         "icon": "palette",
         "title": "페이지 kit 두 가지",
-        "text": "<code>web-style-gradient</code>는 이 사이트의 스타일이고 <code>web-style-classic</code>은 프로젝트 A의 프로젝트 페이지에서 추출했습니다. 스타일 이름이 없으면 agent가 어느 쪽을 쓸지 묻습니다."
+        "text": "<code>web-style-gradient</code>는 이 사이트에 씁니다. <code>web-style-classic</code>은 프로젝트 A의 프로젝트 페이지에서 가져왔습니다. 스타일 이름이 없으면 agent가 어느 쪽을 쓸지 묻습니다."
       },
       {
         "icon": "gauge",
         "title": "benchmark로 고르는 모델",
-        "text": "매주 실행되는 job이 관리 대상인 각 역할을 Artificial Analysis 점수 하한과 지연 상한을 만족하는 가장 저렴한 모델과 effort에 둡니다. 모든 guard가 성립할 때만 변경을 적용합니다."
+        "text": "주간 job이 관리 대상 역할마다 Artificial Analysis 점수 하한과 지연 상한을 만족하는 최저가 모델과 effort를 고릅니다. 모든 guard가 성립할 때만 변경합니다."
       }
     ]
   },
@@ -322,7 +322,7 @@
       ],
       "tableCaption": "예시 잠금 현황판 (합성한 소유자와 시각)",
       "notes": [
-        "<code>orch-gpu</code>는 점유, 유휴·기한 초과 경고, 관리되지 않는 GPU 프로세스 목록, 끝난 점유의 장부로 같은 규칙을 감쌉니다.",
+        "<code>orch-gpu</code>는 같은 규칙에 점유, 유휴·기한 초과 경고, 관리되지 않는 GPU 프로세스 목록, 완료한 점유 장부를 더합니다.",
         "두 시간보다 긴 예약은 먼저 세션끼리 메시지로 합의합니다."
       ]
     }
@@ -476,7 +476,6 @@
     ],
     "methods.cards.0.text": [
       "W08",
-      "W09",
       "W06",
       "W11"
     ],

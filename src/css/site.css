@@ -2038,3 +2038,35 @@ html[lang="ko"] .hero h1 { max-width: 12.47em; font-weight: 700; line-height: 1.
 .page-body { min-width: 0; }
 .wf-tile { padding: 0; border: 0; background: transparent; }
 .wf-tile > article { height: 100%; }
+
+/* T423: copy-density layout */
+@media (min-width: 1024px) {
+  .wf-tiles.wf-methods { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gd .wf-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* #guard keeps three via its id rule */
+  .gd .gd-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pj-eds { align-items: start; }                                          /* cards keep their natural height */
+}
+#guard .gd-tips { grid-template-columns: minmax(0, 1fr); }
+#costs .gd-pair { align-items: start; }
+@media (max-width: 639px) {
+  .tbl-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .tbl-stack, .tbl-stack tbody, .tbl-stack tr, .tbl-stack th, .tbl-stack td, .tbl-stack caption { display: block; width: auto; }
+  .tbl-stack caption { padding: 12px 12px 8px; }
+  .tbl-stack tbody tr { padding: 10px 12px; border-top: 1px solid var(--line); }
+  .tbl-stack tbody th[scope="row"], .tbl-stack tbody td { padding: 2px 0; border-top: 0; }
+  .tbl-stack tbody th { margin-bottom: 4px; font-size: var(--fs-sm); }
+  .tbl-stack td::before { content: attr(data-label); display: block; color: var(--muted); font-size: var(--fs-xs); font-weight: 700; }
+}
+@media (max-width: 639px) {
+  :is(.gd, .wf) .section > .card { padding-inline: 0; border: 0; background: transparent; box-shadow: none; }
+}
+#guard .gd-tips li { padding: 6px 0; border: 0; background: transparent; }   /* limits read as a plain list */
+@media (min-width: 1024px) {   /* the sticky page-sections row carries these links from 1024 px */
+  .hero-grid:has(> .gd-toc) { grid-template-columns: minmax(0, 1fr); max-width: 62rem; }
+  .hero-grid > .gd-toc { display: none; }
+  .hero-grid > .gd-toc:has(#toc-title:target) { display: block; }   /* keep the baseline #toc-title fragment usable */
+}
+@media (max-width: 1023px) {   /* phones and tablets: the five links as a wrapped row of chips */
+  .gd-toc ol { display: flex; flex-wrap: wrap; gap: 0 var(--sp-4); padding-left: 0; list-style: none; }
+}
+.cmp-list strong, #guard .gd-tips strong { color: var(--ink); font-weight: 700; }

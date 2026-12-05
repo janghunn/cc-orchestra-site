@@ -26,7 +26,7 @@
     "h1": "My paper projects run as <em>an automated research loop.</em>",
     "lede": "Experiments, manuscript sections and reviews are cc-orch tasks across three of my projects. Codex builds, Claude checks, and scripts carry results into the paper.",
     "note": "Projects are called A, B and C; their content, people and machines are left out. Example artifacts are synthetic and labelled Illustrative.",
-    "ctaPrimary": "See the overview",
+    "ctaPrimary": "See the whole loop",
     "ctaSecondary": "cc-orch overview"
   },
   "loop": {
@@ -110,7 +110,7 @@
       {
         "icon": "branch",
         "title": "One committer per task",
-        "text": "The task lead alone commits, with explicit paths, on an <code>orch/*</code> branch, and I merge. An earlier Stop-hook auto-commit was dropped because it could sweep other tasks' files into a commit and hide a failed push."
+        "text": "Only the task lead commits, staging explicit paths on an <code>orch/*</code> branch. An earlier Stop-hook auto-commit was dropped: it could sweep other tasks' files into a commit and hide a failed push."
       },
       {
         "icon": "worktree",
@@ -135,27 +135,27 @@
       {
         "icon": "review",
         "title": "Mock reviewers in every task",
-        "text": "A Codex and a Claude Opus reviewer review each task against the target venue's review form, blind to each other. No open major issue passes."
+        "text": "Codex and Claude Opus reviewers use the target venue's form for each task, blind to each other's reviews. Open major issues block PASS."
       },
       {
         "icon": "cross",
         "title": "Two families check each other",
-        "text": "Codex edits and measures; the Claude lead audits the storyline and the analysis. In Project A, a Codex review caught a statistics error that a separate task then fixed."
+        "text": "Codex edits and measures. The Claude lead audits storyline and analysis. A separate Project A task fixed a statistics error that Codex review caught."
       },
       {
         "icon": "pen",
         "title": "A writing-style skill",
-        "text": "<code>paper-writing-style</code> turns one author's published papers into numbered rules, a phrase bank and a checklist. It keeps numbers and citations, flags missing evidence and never copies sentences."
+        "text": "<code>paper-writing-style</code> derives numbered rules, a phrase bank and checklist from one author's published papers. It keeps numbers and citations, flags evidence gaps and never copies sentences."
       },
       {
         "icon": "palette",
         "title": "Two page kits",
-        "text": "<code>web-style-gradient</code> styles this site; <code>web-style-classic</code> was extracted from Project A's project page. Without a style name, the agent asks which one to use."
+        "text": "<code>web-style-gradient</code> styles this site. <code>web-style-classic</code> came from Project A's project page. The agent asks which to use when no style is named."
       },
       {
         "icon": "gauge",
         "title": "Models by benchmark",
-        "text": "A weekly job keeps each managed role on the cheapest model and effort that meets its Artificial Analysis score floor and latency cap. It applies a change only when every guard holds."
+        "text": "A weekly job selects each managed role's cheapest model and effort meeting its Artificial Analysis score floor and latency cap. Changes require every guard to hold."
       }
     ]
   },
@@ -322,7 +322,7 @@
       ],
       "tableCaption": "Illustrative lock board (synthetic owners and times)",
       "notes": [
-        "<code>orch-gpu</code> wraps the same rules with claims, idle and overdue warnings, a list of unmanaged GPU processes and a ledger of completed holds.",
+        "<code>orch-gpu</code> adds claims, idle and overdue warnings, an unmanaged GPU process list and a ledger of completed holds to the same rules.",
         "Reservations longer than two hours are agreed between sessions by message first."
       ]
     }
@@ -476,7 +476,6 @@
     ],
     "methods.cards.0.text": [
       "W08",
-      "W09",
       "W06",
       "W11"
     ],

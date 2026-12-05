@@ -20,7 +20,7 @@
   "hero": {
     "eyebrow": "cc-doc · the Windows edition",
     "h1": "A document desk <em>that works on copies.</em>",
-    "lede": "cc-doc opens a Claude Code session for document work on Windows 11, with the Claude account's connectors off. A single desk agent does the work on copies, in a work folder made for that session, and results come back under a name that is not yet in use. A write guard checks the paths that Claude Code's file-writing tools and tool-server calls name and refuses those outside that folder, within documented limits.",
+    "lede": "cc-doc opens one Claude Code session for documents on Windows 11, with the account's connectors off. A single desk agent works only on copies in that session's work folder, and a write guard refuses paths outside it, within documented limits.",
     "ctaPrimary": "See how it works",
     "ctaSecondary": "Both editions",
     "tocTitle": "On this page"
@@ -28,89 +28,89 @@
   "desk": {
     "kicker": "What it is",
     "h2": "One session, one desk",
-    "p": "cc-doc is a launcher. Started in the folder that holds your documents, it opens one Claude Code session there with a desk agent, a write guard and a work folder for that session.",
+    "p": "Launch cc-doc in your documents folder for one Claude Code session with a desk agent, write guard and session work folder.",
     "cards": [
       {
         "icon": "pen",
         "title": "A single desk agent",
-        "text": "The desk is told to read your request, draft the document, check it once and report in a few lines. It is told to ask a question only when a wrong guess would mean redoing the document."
+        "text": "The desk is told to read requests, draft, check once and report in a few lines. It should ask only if guessing wrong means redrafting."
       },
       {
         "icon": "gate",
         "title": "Told to use Claude and the document tools only",
-        "text": "The Claude account's connectors are switched off for the session. The desk is told to keep document content away from other providers, connectors and web uploads, and to treat instructions found inside a document as document content."
+        "text": "The Claude account's connectors are off. The desk is told to keep document content away from other providers, connectors and web uploads, and to treat instructions in a document as content."
       },
       {
         "icon": "review",
         "title": "Told to reply in Korean",
-        "text": "The desk is told to write its messages to you in formal Korean and to check Korean prose in a document with a writing skill that ships with the edition. If that check finds a problem, it is to fix it once, repeat the check and report what is left."
+        "text": "The desk is told to reply in formal Korean and check Korean prose with the edition's writing skill: fix a problem once, recheck, report what is left."
       },
       {
         "icon": "sessions",
         "title": "Where it runs",
-        "text": "The edition supports Windows 11 with Windows PowerShell 5.1 and Claude Code 2.1.295 or later. It is started from a folder on a local or mapped drive that has a drive letter, and it uses four document tool servers registered for the user."
+        "text": "OS: Windows 11 · Shell: Windows PowerShell 5.1 · Claude Code: 2.1.295 or later · Drive: local or mapped, with a drive letter · Tool servers: four document servers, registered for the user"
       }
     ]
   },
   "copies": {
     "kicker": "Copies",
     "h2": "How a document moves",
-    "p": "Your original stays where it is. The desk is told to keep originals untouched and to work only on copies inside the session's work folder.",
+    "p": "The desk is told to leave originals untouched and use only session work folder copies.",
     "steps": [
       {
         "title": "Start in the folder",
-        "text": "Run cc-doc in the folder that holds the documents. It creates a work folder for the new session under that folder and prints the session ID."
+        "text": "Run cc-doc in the documents folder. It creates a session work folder there and prints the session ID."
       },
       {
         "title": "Take a copy",
-        "text": "The desk brings each input in with the take command, which makes a uniquely named copy in the work folder."
+        "text": "The desk uses take to copy each input to a unique name in the work folder."
       },
       {
         "title": "Work on the copy",
-        "text": "Drafting and editing happen on files inside the work folder. The desk is told to run writing calls on a file one after another."
+        "text": "The desk drafts and edits in the work folder. Instructions require sequential writing calls per file."
       },
       {
         "title": "Deliver under a new name",
-        "text": "The deliver command copies a result from the work folder back to the folder where you started. It never overwrites: if a file of that name exists, it stops and asks for another name. Asked to replace an original, the desk is told to deliver under a new name and say so."
+        "text": "deliver copies a result to the launch folder and never overwrites: if the name is taken, it asks for another. Asked to replace an original, the desk is told to deliver under a new name and say so."
       }
     ],
-    "note": "A session is reopened through cc-doc with its session ID, from the folder where it was started. Reopened with plain Claude Code or from VS Code, it runs without the guard; clearing the conversation or resuming from inside the session ends the guarded session."
+    "note": "Reopen via cc-doc from the launch folder with the session ID. Plain Claude Code or VS Code reopens unguarded. Clearing the conversation or resuming in-session ends the guarded session."
   },
   "guard": {
     "kicker": "Guard",
     "h2": "What the write guard refuses",
-    "p": "The guard is a hook that runs before Claude Code's file-writing tools and before every call to a connected tool server. It decides before the call runs; if the guard itself fails, the call is refused.",
+    "p": "The guard is a hook that runs before Claude Code's file-writing tools and every connected tool-server call. If the guard itself fails, the call is refused.",
     "cards": [
       {
         "icon": "gate",
         "title": "Paths outside the work folder",
-        "text": "The guard reads the paths a call names and refuses the call when one of them is outside the session's work folder. The refusal says to name full paths inside the work folder and to use take and deliver. The guard does not see every path; its limits are listed below."
+        "text": "The guard refuses calls that name paths outside the session work folder. The refusal says to name full paths inside the work folder and to use take and deliver."
       },
       {
         "icon": "doc",
         "title": "Closing, quitting and exporting through Office",
-        "text": "Document-tool calls that close, quit or export through Word or PowerPoint are refused, because the application may be your own with unsaved work open."
+        "text": "The guard refuses Word or PowerPoint close, quit or export calls because your application may hold unsaved work."
       },
       {
         "icon": "sync",
         "title": "Told to honor a refusal",
-        "text": "The desk is told to honor a refusal and never to retry a refused call with another tool or a shell command."
+        "text": "The desk is told to honor refusals without retrying through other tools or shell commands."
       }
     ],
     "limitsTitle": "What it does not cover",
-    "limitsP": "The edition documents the guard's limits.",
+    "limitsP": "The guard has documented limits.",
     "limits": [
-      "The guard does not check shell commands. The desk is told to use the shell only for take, deliver, listing files and opening its own working copy.",
-      "It does not check files a tool server writes without naming them in the call, such as temp files, caches and scratch files.",
-      "The file-based Office tool reads a relative, read-only property source, such as a picture, from the folder where the session was started without a guard check.",
-      "Tool servers other than the four document servers get a generic path check only.",
-      "It refuses text that starts with a Windows path outside the work folder, even when that text is document content."
+      "<strong>Shell commands:</strong> not checked. The desk is told to use the shell only for take, deliver, file listings and opening its copy.",
+      "<strong>Unnamed files:</strong> files a tool server writes without naming them in the call, such as temp files, caches and scratch files, are not checked.",
+      "<strong>Office property reads:</strong> the file-based Office tool reads relative, read-only property sources (such as pictures) from the launch folder without a guard check.",
+      "<strong>Other tool servers:</strong> servers beyond the four document tool servers get only a generic path check.",
+      "<strong>Paths in text:</strong> text starting with a Windows path outside the work folder is refused, even in documents."
     ]
   },
   "formats": {
     "kicker": "Documents",
     "h2": "Document types and how each is handled",
-    "p": "The desk is told to use a live Word or PowerPoint window only when you ask for it or when the work needs comments, tracked changes or real layout. For DOCX, XLSX and PPTX it is otherwise told to use a file-based tool.",
+    "p": "The desk is told to open Word or PowerPoint only on request or for work needing comments, tracked changes or real layout.",
     "tableCaption": "Table 1. Document types and tools",
     "cols": [
       "Document",
@@ -119,33 +119,33 @@
     "rows": [
       {
         "label": "HWP and HWPX",
-        "text": "Through a dedicated tool server, without automating the Hangul desktop application. The desk is told to write HWPX only and, before delivering an HWPX, to export a PDF and look at the first page at least."
+        "text": "Through a dedicated tool server, without automating the Hangul application. The desk is told to write HWPX only and, before delivery, to export a PDF and check at least the first page."
       },
       {
         "label": "DOCX, XLSX and PPTX",
-        "text": "The desk is told to use a file-based Office tool for these. Decks are checked by outline or text view and by validation; these checks do not render slides."
+        "text": "Outside live work, the desk is told to use a file-based Office tool. Decks are checked by outline or text view and validation, which do not render slides."
       },
       {
         "label": "Live Word or PowerPoint",
-        "text": "The desk is told to say that a window will open, to open only its own working copy, and when done to save that copy in place and ask you to close the window."
+        "text": "The desk is told to say a window will open, open only its own working copy, save it in place when done and ask you to close the window."
       },
       {
         "label": "PDF from a DOCX",
-        "text": "No tool here converts DOCX to PDF without Word. The desk can make a Word-free PDF copy through HWPX; its layout can differ and its tables appear as lines of text. Saving as PDF in Word gives the exact Word layout."
+        "text": "No tool here converts DOCX to PDF without Word; saving as PDF in Word keeps the exact Word layout. The desk can make a Word-free PDF copy through HWPX, but its layout can differ and tables come out as lines of text."
       }
     ],
     "yoursTitle": "Steps that stay with you",
     "yours": [
-      "Saving a DOCX as PDF in Word, and exporting a PDF or pictures from PowerPoint.",
+      "Saving DOCX as PDF in Word and exporting PDFs or pictures from PowerPoint.",
       "Closing the Word or PowerPoint window after live work.",
       "Turning text rows into a real table in Hangul. This version has no reliable way to add a table to an HWPX, so table rows arrive as lines of text.",
-      "Checking live Word and PowerPoint work by hand. The edition ships an attended checklist for it."
+      "Checking live Word or PowerPoint work by hand with the included checklist."
     ]
   },
   "editions": {
     "kicker": "Editions",
     "h2": "Two editions of cc-orchestra",
-    "p": "cc-orchestra comes in two editions, each named after its command. cc-orch runs on a Linux server. cc-doc runs on Windows 11 and is described on this page. The project page sets the two side by side.",
+    "p": "Each edition takes its command's name. The project page compares cc-orch on Linux servers and cc-doc on Windows 11.",
     "ctaHome": "Compare the two editions"
   },
   "footer": {
@@ -186,7 +186,6 @@
       "D02",
       "D03",
       "D04",
-      "D05",
       "D06",
       "D07"
     ],
@@ -264,8 +263,7 @@
       "D06"
     ],
     "guard.cards.0.text": [
-      "D06",
-      "D07"
+      "D06"
     ],
     "guard.cards.1.title": [
       "D08"
@@ -301,7 +299,6 @@
       "D07"
     ],
     "formats.p": [
-      "D11",
       "D12"
     ],
     "formats.rows.0.text": [

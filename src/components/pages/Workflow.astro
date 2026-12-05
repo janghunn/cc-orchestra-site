@@ -14,6 +14,7 @@ const { t, a, v, items, urls } = copy
 ---
 <PageShell {copy} toc={["loop", "methods", "flows", "roles", "tips"]}>
   <WorkflowSprite />
+<div class="wf">
   <!-- 1. hero -->
   <section class="hero" id="hero" aria-labelledby="hero-title">
     <div class="hero-grid">
@@ -62,7 +63,7 @@ const { t, a, v, items, urls } = copy
         <p class="kicker"><span class="disc">02</span><span class="kicker-sep"> · </span><Fragment set:html={t('methods.kicker')} /></p>
         <h2 id="methods-title"><Fragment set:html={t('methods.h2')} /></h2>
       </div>
-      <ul class="wf-tiles">
+      <ul class="wf-tiles wf-methods">
         {items('methods.cards').map((itemPath, index) => <Fragment><li class="wf-tile rv" style={'--i:' + index}>
           <Card title={a(itemPath + '.title')}>
             <span slot="icon" class="wf-tile-ico" aria-hidden="true"><svg class="ico"><use href={'#i-' + v(itemPath + '.icon')}/></svg></span>
