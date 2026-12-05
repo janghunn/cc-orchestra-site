@@ -115,7 +115,7 @@
       {
         "icon": "worktree",
         "title": "lead마다 worktree 하나",
-        "text": "lead마다 자기 git worktree에서 작업마다 브랜치 하나로 일하므로, 병렬 작업이 index를 공유하지 않습니다. 2026-11-04 기준으로 프로젝트 B와 C에는 각각 16개와 18개가 있었습니다."
+        "text": "lead마다 자기 git worktree에서 작업마다 브랜치 하나로 일하므로 병렬 작업이 index를 공유하지 않습니다. 2026-11-04에 worktree는 프로젝트 B에 16개, C에 18개였습니다."
       },
       {
         "icon": "repo",

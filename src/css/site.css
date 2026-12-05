@@ -2057,3 +2057,7 @@ html[lang="ko"] .hero h1 { max-width: 12.47em; font-weight: 700; line-height: 1.
   .tbl-stack tbody th { margin-bottom: 4px; font-size: var(--fs-sm); }
   .tbl-stack td::before { content: attr(data-label); display: block; color: var(--muted); font-size: var(--fs-xs); font-weight: 700; }
 }
+@media (max-width: 639px) {
+  :is(.gd, .wf) .section > .card { padding-inline: 0; border: 0; background: transparent; box-shadow: none; }
+}
+#guard .gd-tips li { padding: 6px 0; border: 0; background: transparent; }   /* limits read as a plain list */

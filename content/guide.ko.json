@@ -20,7 +20,7 @@
   "hero": {
     "eyebrow": "입문 안내",
     "h1": "cc-orch는 무엇이고 <em>언제 쓸 만한가</em>",
-    "lede": "기본 모드의 cc-orch는 Claude Code와 Codex CLI 위에서 돌아갑니다. orchestrator가 사용자와 대화하며 요청을 작업으로 나누고 작업마다 lead 하나가 맡습니다. 코드는 기본적으로 Codex가 쓰고 Claude lead가 실제 diff를 읽으며 Codex gate가 verify하고 review합니다. 에이전트는 대화가 아니라 파일을 보고 일하며 작업 상태도 파일에 남습니다.",
+    "lede": "cc-orch는 요청을 작업으로 나눠 Claude Code와 Codex CLI에 맡깁니다. 작업마다 lead 하나가 맡고 코드는 기본적으로 Codex가 쓰며 다른 모델 계열이 확인합니다. 작업과 그 상태는 대화가 아니라 파일에 남습니다.",
     "ctaPrimary": "기본부터 읽기",
     "ctaSecondary": "전체 개요",
     "tocTitle": "이 페이지 내용"
@@ -38,7 +38,7 @@
       {
         "icon": "gate",
         "title": "믿고 맡길 수 있는 검증",
-        "text": "코드는 보통 쓰지 않은 쪽 모델 계열이 읽습니다. 보통은 위험도별 gate를 모두 통과해야 PASS가 됩니다. Codex를 쓸 수 없으면 Claude verifier가 Codex verify를 대신할 수 있고 이때는 review를 unavailable로 기록한 채로 PASS가 될 수 있습니다."
+        "text": "코드는 보통 쓰지 않은 쪽 모델 계열이 읽고 작업은 보통 위험도별 gate를 모두 통과해야 PASS가 됩니다. Codex를 쓸 수 없으면 Claude verifier가 대신할 수 있고 review는 unavailable로 기록됩니다."
       },
       {
         "icon": "doc",
@@ -241,8 +241,6 @@
     ],
     "hero.lede": [
       "C02",
-      "C03",
-      "C08",
       "C09",
       "C11",
       "G10",

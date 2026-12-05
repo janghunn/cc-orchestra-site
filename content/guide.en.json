@@ -20,7 +20,7 @@
   "hero": {
     "eyebrow": "For beginners",
     "h1": "What cc-orch is, <em>and when it is worth using.</em>",
-    "lede": "In its default mode, cc-orch runs on Claude Code and Codex CLI. The orchestrator talks to you and splits the request into tasks, and a lead owns each one. Codex writes the code by default, the Claude lead reads the real diff, and Codex gates verify and review. Agents work from files, not from your conversation, and the work's state is kept in files.",
+    "lede": "cc-orch splits your request into tasks for Claude Code and Codex CLI. A lead owns each task, Codex writes the code by default, and the other model family checks it. Work and its state live in files, not in your chat.",
     "ctaPrimary": "Start with the basics",
     "ctaSecondary": "Full overview",
     "tocTitle": "On this page"
@@ -38,7 +38,7 @@
       {
         "icon": "gate",
         "title": "Checks you can rely on",
-        "text": "The model family that did not write the code normally reads it. A task normally passes only after every gate for its risk level. If Codex is unavailable, a Claude verifier can stand in for Codex verify, and the task can pass with the review recorded as unavailable."
+        "text": "The family that did not write the code normally reads it, and a task normally passes only after every gate for its risk level. If Codex is unavailable, a Claude verifier can stand in and the review is recorded as unavailable."
       },
       {
         "icon": "doc",
@@ -241,8 +241,6 @@
     ],
     "hero.lede": [
       "C02",
-      "C03",
-      "C08",
       "C09",
       "C11",
       "G10",

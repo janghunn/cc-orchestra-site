@@ -20,7 +20,7 @@
   "hero": {
     "eyebrow": "cc-doc · the Windows edition",
     "h1": "A document desk <em>that works on copies.</em>",
-    "lede": "cc-doc opens a Claude Code session for document work on Windows 11, with the account's connectors off. A single desk agent works on copies in a work folder made for that session and returns results under unused names. A write guard refuses paths outside that folder, within documented limits.",
+    "lede": "cc-doc opens one Claude Code session for documents on Windows 11, with the account's connectors off. A single desk agent works only on copies in that session's work folder, and a write guard refuses paths outside it, within documented limits.",
     "ctaPrimary": "See how it works",
     "ctaSecondary": "Both editions",
     "tocTitle": "On this page"
@@ -43,7 +43,7 @@
       {
         "icon": "review",
         "title": "Told to reply in Korean",
-        "text": "The desk is told to reply in formal Korean and to check Korean prose with the writing skill that ships with the edition. If that check finds a problem, it is to fix it once, recheck and report what is left."
+        "text": "The desk is told to reply in formal Korean and to check Korean prose with the writing skill that ships with the edition. If the check finds a problem, it is to fix it once, recheck and report what is left."
       },
       {
         "icon": "sessions",
@@ -71,7 +71,7 @@
       },
       {
         "title": "Deliver under a new name",
-        "text": "deliver copies a result back to the launch folder and never overwrites: if the name exists, it stops and asks for another. Asked to replace an original, the desk is told to deliver under a new name and say so."
+        "text": "deliver copies a result to the launch folder and never overwrites: if the name is taken, it asks for another. Asked to replace an original, the desk is told to deliver under a new name and say so."
       }
     ],
     "note": "Reopen via cc-doc from the launch folder with the session ID. Plain Claude Code or VS Code reopens unguarded. Clearing the conversation or resuming in-session ends the guarded session."
@@ -84,7 +84,7 @@
       {
         "icon": "gate",
         "title": "Paths outside the work folder",
-        "text": "The guard refuses calls naming paths outside the session work folder. The refusal directs you to use full work folder paths, take and deliver."
+        "text": "The guard refuses calls that name paths outside the session work folder. The refusal says to name full paths inside the work folder and to use take and deliver."
       },
       {
         "icon": "doc",
@@ -186,7 +186,6 @@
       "D02",
       "D03",
       "D04",
-      "D05",
       "D06",
       "D07"
     ],
