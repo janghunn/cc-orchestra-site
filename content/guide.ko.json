@@ -59,7 +59,7 @@
     "steps": [
       {
         "title": "orchestrator (Tier 1)",
-        "text": "launcher는 Claude Code를 orchestrator prompt로 띄웁니다. 편집 도구는 빠져 있고 prompt도 제품 코드 작성을 금지합니다. orchestrator는 범위를 정하고 brief를 씁니다."
+        "text": "launcher가 Claude Code를 orchestrator agent로 띄우므로 첫 턴부터 orchestrator prompt가 적용됩니다. orchestrator는 사용자와 대화하며 작업 범위를 정하고 brief를 씁니다. 편집 도구가 빠져 있고 prompt도 제품 코드 작성을 금지하므로 코드는 lead에게 맡깁니다."
       },
       {
         "title": "lead (Tier 2)",
@@ -103,7 +103,7 @@
       }
     ],
     "biasTitle": "orchestrator의 판단이 치우치지 않도록",
-    "biasP": "orchestrator는 lead의 요약만 읽고 diff는 보지 않으므로 lead를 너무 쉽게 믿을 수 있습니다. 아래 규칙이 이를 막습니다.",
+    "biasP": "orchestrator는 lead의 요약만 읽고 diff는 보지 않으므로 lead를 너무 쉽게 믿을 수 있습니다. 아래 규칙은 이 위험을 줄이기 위한 것입니다.",
     "bias": [
       "orchestrator는 무엇을 하고 어떻게 확인할지만 씁니다. 설계는 lead의 몫입니다.",
       "lead는 설계 전에 brief를 실제 코드와 대조해 clean, amended, defective 중 하나로 보고합니다.",
@@ -130,7 +130,7 @@
       {
         "label": "검증",
         "ext": "모델이 자기 결과를 스스로 확인합니다. 다른 모델의 review는 사람이 직접 붙여 넣습니다",
-        "orch": "보통은 코드를 쓰지 않은 쪽 계열이 코드를 읽습니다. low 이상은 Codex verify와 review를 통과해야 PASS입니다. low 위험도의 문서·설정 전용 변경은 review를 생략할 수 있고 Codex를 쓸 수 없으면 Claude verifier가 대신합니다. 스크립트가 요약을 판정 파일과 대조합니다"
+        "orch": "보통은 코드를 쓰지 않은 쪽 계열이 코드를 읽습니다. low 이상은 Codex verify와 review를 통과해야 PASS입니다. low 위험도의 문서·설정 전용 변경은 review를 생략할 수 있고 Codex를 쓸 수 없으면 Claude verifier가 Codex verify를 대신합니다. 스크립트가 요약을 판정 파일과 대조합니다"
       },
       {
         "label": "완료",
