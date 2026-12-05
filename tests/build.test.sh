@@ -495,6 +495,45 @@ else
 fi
 
 fresh
+printf '%s\n' 'import("/a" === name ? "./one.js" : "./two.js");' > "$R/src/static/module.mjs"
+run 0 "b13a a slash-led comparison operand in a conditional builds" "build: OK" --out "$W/comparison"
+if cmp -s "$R/src/static/module.mjs" "$W/comparison/module.mjs"; then
+  ok "b13b the comparison-operand import is preserved byte for byte"
+else
+  bad "b13b the comparison-operand import changed"
+fi
+
+runtime_import_error='root-relative dynamic import built at runtime'
+printf '%s\n' 'import("\/x" + y);' > "$R/src/static/module.mjs"
+run 1 "b13c an escaped leading slash in a concatenation is rejected" "$runtime_import_error" --out "$W/escaped-concat"
+printf '%s\n' 'import(flag ? "\/x.js" : "./y.js");' > "$R/src/static/module.mjs"
+run 1 "b13d an escaped leading slash in a conditional branch is rejected" "$runtime_import_error" --out "$W/escaped-branch"
+printf '%s\n' 'import((/* ( */ "/x.js"));' > "$R/src/static/module.mjs"
+run 1 "b13e a block comment inside nested import parentheses does not hide a root path" "$runtime_import_error" --out "$W/block-comment"
+printf '%s\n' 'import((// )' '"/x.js"));' > "$R/src/static/module.mjs"
+run 1 "b13f a line comment inside nested import parentheses does not hide a root path" "$runtime_import_error" --out "$W/line-comment"
+printf '%s\n' 'import(flag ? "./one.js" : "/two.js");' > "$R/src/static/module.mjs"
+run 1 "b13g a conditional with a root-relative branch is rejected" "$runtime_import_error" --out "$W/conditional"
+printf '%s\n' 'import(name || "/fallback.js");' > "$R/src/static/module.mjs"
+run 1 "b13h a logical fallback to a root-relative path is rejected" "$runtime_import_error" --out "$W/logical"
+printf '%s\n' 'import("" + "/x.js");' > "$R/src/static/module.mjs"
+run 1 "b13i an empty-prefix concatenation is rejected" "$runtime_import_error" --out "$W/empty-prefix"
+printf '%s\n' 'import("/a".concat(x));' > "$R/src/static/module.mjs"
+run 1 "b13j a method call on a root-relative literal stays rejected" "$runtime_import_error" --out "$W/method"
+printf '%s\n' 'import(name +);' > "$R/src/static/module.mjs"
+run 1 "b13l a malformed import argument is rejected" 'module.mjs: cannot analyze dynamic import: name +' --out "$W/malformed-import"
+node -e 'console.log("import(" + "flag ? \"./x\" : ".repeat(4096) + "\"/x\");");' > "$R/src/static/module.mjs"
+run 1 "b13m a large conditional is rejected with an import diagnostic" "$runtime_import_error" --out "$W/large-conditional"
+if [ ! -e "$W/escaped-concat" ] && [ ! -e "$W/escaped-branch" ] && [ ! -e "$W/block-comment" ] &&
+   [ ! -e "$W/line-comment" ] && [ ! -e "$W/conditional" ] && [ ! -e "$W/logical" ] &&
+   [ ! -e "$W/empty-prefix" ] && [ ! -e "$W/method" ] && [ ! -e "$W/malformed-import" ] &&
+   [ ! -e "$W/large-conditional" ]; then
+  ok "b13k rejected guard cases publish no output"
+else
+  bad "b13k rejected guard cases published output"
+fi
+
+fresh
 out="$W/dist with spaces"
 (cd "$R" && env -u SITE_URL node scripts/build.mjs --out "$out") >"$W/concurrent1" 2>&1 & one=$!
 (cd "$R" && env -u SITE_URL node scripts/build.mjs --out "$out") >"$W/concurrent2" 2>&1 & two=$!

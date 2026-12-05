@@ -77,6 +77,9 @@ class Element:
         return self.tag in ("script", "style", "template", "symbol") or "hidden" in self.attrs
 
     def walk(self, visible=False, omit=()):
+        # Template content is inert, as with querySelector. Hidden nodes still participate in unrestricted walks.
+        if self.tag == "template":
+            return
         if id(self) in omit or (visible and self.excluded()):
             return
         yield self
@@ -153,7 +156,8 @@ def geometry(node, base):
         node.tag,
         {key: value(key, raw) for key, raw in node.attrs.items() if key in GEOMETRY},
         [geometry(child, base) if isinstance(child, Element) else normalize(child)
-         for child in node.children if isinstance(child, Element) or normalize(child)],
+         for child in node.children
+         if (child.tag != "template" if isinstance(child, Element) else normalize(child))],
     ]
 
 
@@ -253,15 +257,15 @@ def records(root, route, *, baseline=False):
         out["language link runtime name"] = out["language link name"]
     else:
         controls = next((node.attrs for node in root.walk() if "data-site-controls" in node.attrs), {})
-        name = controls.get("data-other-name")
-        label = controls.get("data-other-label")
+        name = normalize(controls.get("data-other-name", ""))
+        label = normalize(controls.get("data-other-label", ""))
         runtime_name = f"{name} ({label})" if name and label else None
         out["language link runtime name"] = [
             runtime_name for node in root.walk()
             if node.tag == "a" and node.attrs.get("data-pk") == "lang-link"
         ]
     out["theme labels"] = [
-        [node.text(), *(node.attrs.get(key, "") for key in
+        [node.text(), *(normalize(node.attrs.get(key, "")) for key in
                         ("aria-label", "data-label-to-dark", "data-label-to-light"))]
         for node in nodes
         if "data-theme-toggle" in node.attrs or node.attrs.get("data-pk") == "theme-toggle"

@@ -54,6 +54,15 @@ copy usage, converts generated root-relative references to document-relative pat
 redirect pages and static files. It publishes the complete tree to `dist/` under a lock. The output
 includes `assets/`, `_astro/`, `fonts/`, `favicon.svg`, `robots.txt` and `.nojekyll`.
 
+The build rewrites literal imports such as `import("/x.js")` to relative paths. It parses other
+arguments and rejects results that can start with `/`. This includes string, template and regex
+literals, `+` concatenations with a slash-led prefix, either result of a conditional or logical
+expression, the last value in a sequence, and property access or method calls on such literals.
+A literal used only in a comparison or test does not count as a result. The check does not trace
+values through variables, calls, property lookups or call arguments, so keep root-relative paths
+out of expressions such as `import(name)` and `import(base + "/x.js")`, which pass the check.
+An argument that cannot be parsed fails the build.
+
 `node scripts/build.mjs --out DIR` writes to another output directory.
 `node scripts/build.mjs --compare DIR` rebuilds in scratch space and reports every missing, extra or
 byte-different file. Use the same Node and locked dependency versions and the same `SITE_URL` for both builds.

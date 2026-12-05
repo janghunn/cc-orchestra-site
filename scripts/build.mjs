@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { decodeHTMLAttribute, decodeHTMLStrict } from 'entities';
 import { init as initModuleLexer, parse as parseModules } from 'es-module-lexer';
-import { transformWithEsbuild } from 'vite';
+import { parseAst, transformWithEsbuild } from 'vite';
 import { koreanSourceFiles, withLock } from '../kit/vendor.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -632,6 +632,103 @@ function outputFiles(dir) {
   return files.sort();
 }
 
+const fixedImportPrefix = { slash: false, empty: false };
+
+function concatImportPrefix(parts) {
+  const pending = [...parts].reverse();
+  let slash = false;
+  while (pending.length) {
+    const part = pending.pop();
+    if (part.type === 'BinaryExpression' && part.operator === '+') {
+      pending.push(part.right, part.left);
+      continue;
+    }
+    const prefix = importPrefix(part);
+    slash ||= prefix.slash;
+    if (!prefix.empty) return { slash, empty: false };
+  }
+  return { slash, empty: true };
+}
+
+function eitherImportPrefix(node) {
+  const pending = [node];
+  let slash = false;
+  let empty = false;
+  while (pending.length) {
+    const part = pending.pop();
+    if (part.type === 'LogicalExpression') pending.push(part.right, part.left);
+    else if (part.type === 'ConditionalExpression') pending.push(part.alternate, part.consequent);
+    else {
+      const prefix = importPrefix(part);
+      slash ||= prefix.slash;
+      empty ||= prefix.empty;
+      if (slash && empty) break;
+    }
+  }
+  return { slash, empty };
+}
+
+function importPrefix(node) {
+  switch (node.type) {
+    case 'Literal':
+      if (typeof node.value === 'string') return { slash: node.value.startsWith('/'), empty: node.value === '' };
+      return { slash: Boolean(node.regex), empty: false };
+    case 'TemplateElement': {
+      const { cooked } = node.value;
+      return { slash: cooked === null || cooked.startsWith('/'), empty: cooked === null || cooked === '' };
+    }
+    case 'TemplateLiteral':
+      return concatImportPrefix(node.quasis.flatMap((quasi, i) => i < node.expressions.length
+        ? [quasi, node.expressions[i]] : [quasi]));
+    case 'BinaryExpression':
+      return node.operator === '+' ? concatImportPrefix([node.left, node.right]) : fixedImportPrefix;
+    case 'LogicalExpression':
+    case 'ConditionalExpression':
+      return eitherImportPrefix(node);
+    case 'SequenceExpression':
+      return importPrefix(node.expressions.at(-1));
+    case 'AwaitExpression':
+      return importPrefix(node.argument);
+    case 'AssignmentExpression':
+      return ['=', '||=', '&&=', '??='].includes(node.operator) ? importPrefix(node.right) : fixedImportPrefix;
+    case 'ArrayExpression':
+      return { slash: node.elements.some((element) => element && element.type !== 'SpreadElement' && importPrefix(element).slash),
+        empty: true };
+    case 'MemberExpression':
+    case 'CallExpression':
+    case 'TaggedTemplateExpression':
+    case 'ChainExpression': {
+      let root = node;
+      while (['MemberExpression', 'CallExpression', 'TaggedTemplateExpression', 'ChainExpression'].includes(root.type)) {
+        root = root.object ?? root.callee ?? root.tag ?? root.expression;
+      }
+      return ['Literal', 'TemplateLiteral', 'ArrayExpression'].includes(root.type) && importPrefix(root).slash
+        ? { slash: true, empty: true } : fixedImportPrefix;
+    }
+    default:
+      return fixedImportPrefix;
+  }
+}
+
+function rootRelativeDynamicImport(argument, file, snippet) {
+  try {
+    const { body } = parseAst('(async function* () {\nimport(' + argument + '\n);\n})');
+    const outer = body.length === 1 ? body[0] : undefined;
+    const fn = outer?.expression;
+    const statements = fn?.body?.body;
+    const statement = statements?.length === 1 ? statements[0] : undefined;
+    const expression = statement?.expression;
+    if (outer?.type === 'ExpressionStatement' && fn?.type === 'FunctionExpression' &&
+        statement?.type === 'ExpressionStatement' && expression?.type === 'ImportExpression' &&
+        expression.source && expression.options === null) {
+      return importPrefix(expression.source).slash;
+    }
+  } catch {
+    // Parse and analysis failures use the same diagnostic as an unexpected AST.
+  }
+  fail(`${file}: cannot analyze dynamic import: ${snippet}`);
+}
+
 /* Apply the same URL walk twice, first to rewrite and then to reject any remaining root reference.
    Raw script/style contents and quoted tag attributes are visited in their respective contexts. */
 function assetReferences(source, file, rewrite) {
@@ -657,8 +754,9 @@ function assetReferences(source, file, rewrite) {
     for (const entry of parseModules(text, file)[0]) {
       const value = entry.specifier;
       if (entry.type === 'dynamic' && (value === undefined || entry.glob)) {
-        const snippet = text.slice(entry.start, entry.end).replace(/^[\s(]+/, '');
-        if (/^["'`]\//.test(snippet)) fail(`${file}: root-relative dynamic import built at runtime: ${snippet}`);
+        const argument = text.slice(entry.start, entry.end);
+        const snippet = argument.replace(/^[\s(]+/, '');
+        if (rootRelativeDynamicImport(argument, file, snippet)) fail(`${file}: root-relative dynamic import built at runtime: ${snippet}`);
       }
       if (value === undefined) continue;
       let url = visit(value);
