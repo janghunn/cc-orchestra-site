@@ -48,7 +48,7 @@
       {
         "icon": "sessions",
         "title": "Where it runs",
-        "text": "Windows 11 · Windows PowerShell 5.1 · Claude Code 2.1.295 or later · a local or mapped drive with a letter · four document tool servers registered for the user."
+        "text": "OS: Windows 11 · Shell: Windows PowerShell 5.1 · Claude Code: 2.1.295 or later · Drive: local or mapped, with a drive letter · Tool servers: four document servers, registered for the user"
       }
     ]
   },

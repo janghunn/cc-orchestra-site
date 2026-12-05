@@ -2061,3 +2061,11 @@ html[lang="ko"] .hero h1 { max-width: 12.47em; font-weight: 700; line-height: 1.
   :is(.gd, .wf) .section > .card { padding-inline: 0; border: 0; background: transparent; box-shadow: none; }
 }
 #guard .gd-tips li { padding: 6px 0; border: 0; background: transparent; }   /* limits read as a plain list */
+@media (min-width: 1024px) {   /* the sticky page-sections row carries these links from 1024 px */
+  .hero-grid:has(> .gd-toc) { grid-template-columns: minmax(0, 1fr); max-width: 62rem; }
+  .hero-grid > .gd-toc { display: none; }
+  .hero-grid > .gd-toc:has(#toc-title:target) { display: block; }   /* keep the baseline #toc-title fragment usable */
+}
+@media (max-width: 1023px) {   /* phones and tablets: the five links as a wrapped row of chips */
+  .gd-toc ol { display: flex; flex-wrap: wrap; gap: 0 var(--sp-4); padding-left: 0; list-style: none; }
+}

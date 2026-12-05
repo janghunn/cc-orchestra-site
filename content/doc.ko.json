@@ -48,7 +48,7 @@
       {
         "icon": "sessions",
         "title": "실행 환경",
-        "text": "Windows 11 · Windows PowerShell 5.1 · Claude Code 2.1.295 이상 · 드라이브 문자가 있는 로컬 또는 연결 드라이브 · 사용자 범위로 등록된 문서 도구 서버 네 개."
+        "text": "OS: Windows 11 · 셸: Windows PowerShell 5.1 · Claude Code: 2.1.295 이상 · 드라이브: 드라이브 문자가 있는 로컬 또는 연결 드라이브 · 도구 서버: 사용자 범위로 등록된 문서 도구 서버 네 개"
       }
     ]
   },
