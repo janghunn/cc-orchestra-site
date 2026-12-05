@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { decodeHTMLAttribute, decodeHTMLStrict } from 'entities';
 import { init as initModuleLexer, parse as parseModules } from 'es-module-lexer';
-import { transformWithEsbuild } from 'vite';
+import { parseAst, transformWithEsbuild } from 'vite';
 import { koreanSourceFiles, withLock } from '../kit/vendor.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -632,6 +632,150 @@ function outputFiles(dir) {
   return files.sort();
 }
 
+const fixedImportPrefix = { slash: false, empty: false };
+const moduleSpecifierStart = /^(?:\.\.?\/|[a-z][a-z\d+.-]*:)/i;
+
+function concatImportPrefix(parts) {
+  const pending = [...parts].reverse();
+  let slash = false;
+  while (pending.length) {
+    const part = pending.pop();
+    if (part.type === 'BinaryExpression' && part.operator === '+') {
+      pending.push(part.right, part.left);
+      continue;
+    }
+    const prefix = importPrefix(part);
+    slash ||= prefix.slash;
+    if (!prefix.empty) return { slash, empty: false };
+  }
+  return { slash, empty: true };
+}
+
+function importCondition(node) {
+  switch (node.type) {
+    case 'Literal':
+      return node.regex ? { truthy: true, nullish: false } : { truthy: Boolean(node.value), nullish: node.value === null };
+    case 'TemplateLiteral': {
+      const { cooked } = node.quasis[0].value;
+      if (node.expressions.length === 0 && cooked !== null) return { truthy: Boolean(cooked), nullish: false };
+      return undefined;
+    }
+    case 'ArrayExpression':
+    case 'ObjectExpression':
+    case 'FunctionExpression':
+    case 'ArrowFunctionExpression':
+    case 'ClassExpression':
+      return { truthy: true, nullish: false };
+    default:
+      return undefined;
+  }
+}
+
+function pushImportBranches(pending, node) {
+  if (node.type === 'ConditionalExpression') {
+    const known = importCondition(node.test);
+    if (!known) pending.push(node.alternate, node.consequent);
+    else pending.push(known.truthy ? node.consequent : node.alternate);
+  } else {
+    const known = importCondition(node.left);
+    if (!known) pending.push(node.right, node.left);
+    else {
+      const useRight = node.operator === '??' ? known.nullish : node.operator === '&&' ? known.truthy : !known.truthy;
+      pending.push(useRight ? node.right : node.left);
+    }
+  }
+}
+
+function eitherImportPrefix(node) {
+  const pending = [node];
+  let slash = false;
+  let empty = false;
+  while (pending.length) {
+    const part = pending.pop();
+    if (part.type === 'LogicalExpression' || part.type === 'ConditionalExpression') {
+      pushImportBranches(pending, part);
+    } else {
+      const prefix = importPrefix(part);
+      slash ||= prefix.slash;
+      empty ||= prefix.empty;
+      if (slash && empty) break;
+    }
+  }
+  return { slash, empty };
+}
+
+function importPrefix(node) {
+  switch (node.type) {
+    case 'Literal':
+      if (typeof node.value === 'string') return { slash: node.value.startsWith('/'), empty: node.value === '' };
+      return { slash: Boolean(node.regex), empty: false };
+    case 'TemplateElement': {
+      const { cooked } = node.value;
+      return { slash: cooked === null || cooked.startsWith('/'), empty: cooked === null || cooked === '' };
+    }
+    case 'TemplateLiteral':
+      return concatImportPrefix(node.quasis.flatMap((quasi, i) => i < node.expressions.length
+        ? [quasi, node.expressions[i]] : [quasi]));
+    case 'BinaryExpression':
+      return node.operator === '+' ? concatImportPrefix([node.left, node.right]) : fixedImportPrefix;
+    case 'LogicalExpression':
+    case 'ConditionalExpression':
+      return eitherImportPrefix(node);
+    case 'SequenceExpression':
+      return importPrefix(node.expressions.at(-1));
+    case 'AwaitExpression':
+      return importPrefix(node.argument);
+    case 'AssignmentExpression':
+      return ['=', '||=', '&&=', '??='].includes(node.operator) ? importPrefix(node.right) : fixedImportPrefix;
+    case 'ArrayExpression':
+      return { slash: node.elements.some((element) => element &&
+          importPrefix(element.type === 'SpreadElement' ? element.argument : element).slash),
+        empty: true };
+    case 'MemberExpression':
+    case 'CallExpression':
+    case 'TaggedTemplateExpression':
+    case 'ChainExpression': {
+      let root = node;
+      while (['MemberExpression', 'CallExpression', 'TaggedTemplateExpression', 'ChainExpression'].includes(root.type)) {
+        root = root.object ?? root.callee ?? root.tag ?? root.expression;
+      }
+      return importPrefix(root).slash ? { slash: true, empty: true } : fixedImportPrefix;
+    }
+    default:
+      return fixedImportPrefix;
+  }
+}
+
+function dynamicImportSources(text) {
+  const sources = new Map();
+  let program;
+  try {
+    program = parseAst(text);
+  } catch {
+    return sources;
+  }
+  const pending = [program];
+  while (pending.length) {
+    const node = pending.pop();
+    if (node.type === 'ImportExpression') sources.set(node.start, node.source);
+    for (const value of Object.values(node)) {
+      if (Array.isArray(value)) {
+        for (const child of value) if (child?.type) pending.push(child);
+      } else if (value?.type) pending.push(value);
+    }
+  }
+  return sources;
+}
+
+function rootRelativeDynamicImport(source, file, snippet) {
+  try {
+    if (source) return importPrefix(source).slash;
+  } catch {
+    // Analysis failures use the same diagnostic as a missing parsed argument.
+  }
+  fail(`${file}: cannot analyze dynamic import: ${snippet}`);
+}
+
 /* Apply the same URL walk twice, first to rewrite and then to reject any remaining root reference.
    Raw script/style contents and quoted tag attributes are visited in their respective contexts. */
 function assetReferences(source, file, rewrite) {
@@ -654,22 +798,36 @@ function assetReferences(source, file, rewrite) {
     });
   const js = (text) => {
     const edits = [];
+    // Rollup's offsets exclude a leading byte-order mark.
+    const astOffset = text.startsWith('\uFEFF') ? 1 : 0;
+    let importSources;
     for (const entry of parseModules(text, file)[0]) {
-      const value = entry.specifier;
-      if (entry.type === 'dynamic' && (value === undefined || entry.glob)) {
+      let { specifier: value, glob } = entry;
+      if (entry.type === 'dynamic' && (value === undefined || glob)) {
         const snippet = text.slice(entry.start, entry.end).replace(/^[\s(]+/, '');
         if (/^["'`]\//.test(snippet)) fail(`${file}: root-relative dynamic import built at runtime: ${snippet}`);
+        importSources ??= dynamicImportSources(text);
+        // The import token identifies this call even when its argument contains another import.
+        const source = importSources.get(entry.importStart - astOffset);
+        const matched = source && source.start >= entry.start - astOffset && source.end <= entry.end - astOffset
+          ? source : undefined;
+        // The lexer does not report a glob when parentheses wrap the template.
+        if (!glob && matched?.type === 'TemplateLiteral' && matched.expressions.length) {
+          value = matched.quasis.map((quasi) => quasi.value.raw).join('*');
+          glob = true;
+        }
+        if (rootRelativeDynamicImport(matched, file, snippet)) fail(`${file}: root-relative dynamic import built at runtime: ${snippet}`);
       }
       if (value === undefined) continue;
       let url = visit(value);
       if (url !== value) {
         // The lexer can also decode an escaped leading slash in a template glob.
-        if (entry.glob) fail(`${file}: root-relative module template: ${value}`);
+        if (glob) fail(`${file}: root-relative module template: ${value}`);
         if (!/^\.\.?\//.test(url)) url = './' + url;
         const dynamic = entry.type === 'dynamic';
         edits.push([entry.start - (dynamic ? 0 : 1), entry.end + (dynamic ? 0 : 1),
           JSON.stringify(url).replaceAll('<', '\\u003c')]);
-      } else if (!/^(?:\.\.?\/|[a-z][a-z\d+.-]*:)/i.test(url)) {
+      } else if (!moduleSpecifierStart.test(url)) {
         fail(`${file}: bare module specifier: ${value}`);
       }
     }

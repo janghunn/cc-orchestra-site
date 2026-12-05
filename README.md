@@ -54,6 +54,20 @@ copy usage, converts generated root-relative references to document-relative pat
 redirect pages and static files. It publishes the complete tree to `dist/` under a lock. The output
 includes `assets/`, `_astro/`, `fonts/`, `favicon.svg`, `robots.txt` and `.nojekyll`.
 
+The build rewrites literal imports such as `import("/x.js")` to relative paths. For computed imports,
+it keeps the earlier rule rejecting argument text that starts with a quote followed by `/`. It also
+rejects arguments whose parsed value can start with `/`. The bare-specifier check covers interpolated
+templates that form the whole argument, with or without extra parentheses. It rejects templates that
+begin with `${...}` or a bare text prefix. A template inside a conditional or other expression skips
+that check. Use `./`, `../`, or a URL scheme as the literal prefix. The check does not trace values
+through variables, calls, property lookups, or call arguments. A script with a computed import must
+parse as a module. As before, the module lexer skips an import immediately after a file-leading
+byte-order mark, so the build skips rewriting and checking that import.
+
+Known over-rejections include slash-led literals used in comparisons or `&&`, templates beginning
+with `${...}`, classic scripts with `<!--` comments, some array spreads and nested `??` expressions,
+and method or property access on a slash-led value.
+
 `node scripts/build.mjs --out DIR` writes to another output directory.
 `node scripts/build.mjs --compare DIR` rebuilds in scratch space and reports every missing, extra or
 byte-different file. Use the same Node and locked dependency versions and the same `SITE_URL` for both builds.

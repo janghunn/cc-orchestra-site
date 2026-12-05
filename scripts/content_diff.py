@@ -76,10 +76,26 @@ class Element:
     def excluded(self):
         return self.tag in ("script", "style", "template", "symbol") or "hidden" in self.attrs
 
+    def foreign(self):
+        node = self.parent
+        while node:
+            if node.tag in ("svg", "math", "foreignobject", "desc", "title",
+                            "mi", "mo", "mn", "ms", "mtext"):
+                return node.tag in ("svg", "math")
+            if node.tag == "annotation-xml":
+                encoding = node.attrs.get("encoding", "")
+                if encoding.isascii() and encoding.lower() in ("text/html", "application/xhtml+xml"):
+                    return False
+            node = node.parent
+        return False
+
     def walk(self, visible=False, omit=()):
         if id(self) in omit or (visible and self.excluded()):
             return
         yield self
+        # HTML template elements are in the document tree, but their children are inert.
+        if self.tag == "template" and not self.foreign():
+            return
         for child in self.children:
             if isinstance(child, Element):
                 yield from child.walk(visible, omit)
@@ -153,7 +169,8 @@ def geometry(node, base):
         node.tag,
         {key: value(key, raw) for key, raw in node.attrs.items() if key in GEOMETRY},
         [geometry(child, base) if isinstance(child, Element) else normalize(child)
-         for child in node.children if isinstance(child, Element) or normalize(child)],
+         for child in node.children
+         if ((child.tag != "template" or child.foreign()) if isinstance(child, Element) else normalize(child))],
     ]
 
 
@@ -253,15 +270,15 @@ def records(root, route, *, baseline=False):
         out["language link runtime name"] = out["language link name"]
     else:
         controls = next((node.attrs for node in root.walk() if "data-site-controls" in node.attrs), {})
-        name = controls.get("data-other-name")
-        label = controls.get("data-other-label")
+        name = normalize(controls.get("data-other-name", ""))
+        label = normalize(controls.get("data-other-label", ""))
         runtime_name = f"{name} ({label})" if name and label else None
         out["language link runtime name"] = [
             runtime_name for node in root.walk()
             if node.tag == "a" and node.attrs.get("data-pk") == "lang-link"
         ]
     out["theme labels"] = [
-        [node.text(), *(node.attrs.get(key, "") for key in
+        [node.text(), *(normalize(node.attrs.get(key, "")) for key in
                         ("aria-label", "data-label-to-dark", "data-label-to-light"))]
         for node in nodes
         if "data-theme-toggle" in node.attrs or node.attrs.get("data-pk") == "theme-toggle"

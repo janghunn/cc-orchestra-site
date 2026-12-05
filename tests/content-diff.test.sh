@@ -10,6 +10,7 @@ python3 scripts/content_diff.py "$work/pristine" > "$work/pass.log" || { cat "$w
 grep -E '^CONTENT-DIFF: PASS ' "$work/pass.log"
 
 python3 - "$work" <<'PY'
+from contextlib import contextmanager
 from pathlib import Path
 import json
 import re
@@ -21,6 +22,7 @@ work = Path(sys.argv[1])
 expected = Path("content/content-diff-expected.json")
 script = ["python3", "scripts/content_diff.py"]
 pristine = work / "pristine"
+failures = 0
 
 
 def run(dist, args=(), failure=None):
@@ -34,16 +36,29 @@ def run(dist, args=(), failure=None):
             assert detail in result.stdout, result.stdout
 
 
-def change(name, file, pattern, replacement, failure):
-    fixture = work / name
-    shutil.copytree(pristine, fixture)
-    target = fixture / file
-    source = target.read_text(encoding="utf-8")
-    changed, count = re.subn(pattern, replacement, source, count=1)
-    assert count == 1, (name, "mutation did not apply")
-    target.write_text(changed, encoding="utf-8")
-    run(fixture, failure=failure)
-    print("ok - " + name)
+@contextmanager
+def case(name):
+    global failures
+    try:
+        yield
+    except AssertionError as error:
+        failures += 1
+        detail = str(error).splitlines()
+        print(f"FAIL - {name}: {detail[0] if detail else 'assertion failed'}")
+    else:
+        print("ok - " + name)
+
+
+def change(name, file, pattern, replacement, failure, args=()):
+    with case(name):
+        fixture = work / name
+        shutil.copytree(pristine, fixture)
+        target = fixture / file
+        source = target.read_text(encoding="utf-8")
+        changed, count = re.subn(pattern, replacement, source, count=1)
+        assert count == 1, "mutation did not apply"
+        target.write_text(changed, encoding="utf-8")
+        run(fixture, args, failure)
 
 
 change("removed fact", "cc-orch/index.html", r'Opus 5\.5', '', "UNEXPECTED /cc-orch/ #")
@@ -105,17 +120,70 @@ altered = json.loads(expected.read_text(encoding="utf-8"))
 altered.append(dict(route="", record="footer/text", before="a", after="b", reason="fixture"))
 m = work / "stale.json"
 m.write_text(json.dumps(altered), encoding="utf-8")
-run(pristine, ("--expected", str(m)), "STALE")
-print("ok - stale expected entry")
+with case("stale expected entry"):
+    run(pristine, ("--expected", str(m)), "STALE")
 
 m.write_text("[{", encoding="utf-8")
-run(pristine, ("--expected", str(m)), "Expecting property name")
-print("ok - malformed expected file")
+with case("malformed expected file"):
+    run(pristine, ("--expected", str(m)), "Expecting property name")
 
 missing = work / "missing"
 shutil.copytree(pristine, missing)
 (missing / "ko/guide/index.html").unlink()
-run(missing, failure="No such file")
-print("ok - missing redirect")
+with case("missing redirect"):
+    run(missing, failure="No such file")
+
+change("c1 an id inside a template is not recorded", "cc-orch/index.html", r'(<main\b[^>]*>)',
+       r'\1<template><div id="main"></div></template>', None)
+decoy = ('<template><div hidden data-site-controls data-other-label="Decoy label" data-other-name="Decoy"></div>'
+         '<a data-pk="lang-link" href="../">Decoy</a></template>')
+change("c2 a template language control and link are not read", "cc-orch/index.html", r'(<body\b[^>]*>)',
+       r'\1' + decoy, None)
+change("c3 an SVG inside a template in a figure is not recorded", "cc-orch/index.html",
+       r'(<figure\s+id="fig-arch"[^>]*>)', r'\1<template><svg><path d="M0 0L1 1"></path></svg></template>', None)
+change("c4 a symbol inside a template is not used", "cc-orch/workflow/index.html", r'</body>',
+       '<template><symbol id="i-chart"></symbol></template></body>', None)
+change("c5 redirect metadata inside a template is not recorded", "workflow/index.html", r'(<body>)',
+       r'\1<template><meta http-equiv="refresh" content="0; url=../elsewhere/">'
+       '<script>location.replace("../elsewhere/" + location.search + location.hash)</script></template>', None)
+change("c6 the real hidden control is still compared behind a template decoy", "cc-orch/index.html",
+       r'(<body\b[^>]*>)([\s\S]*?\bdata-other-name=)"한국어"', r'\1' + decoy + r'\2"Different language"',
+       "UNEXPECTED /cc-orch/ language link runtime name")
+change("c7 a whitespace-only change to the runtime language name and label is not a change", "cc-orch/index.html",
+       r'data-other-label="Read this page in Korean"(\s+)data-other-name="한국어"',
+       r'data-other-label="Read  this page&#10;in Korean "\1data-other-name="  한국어 "', None)
+
+theme_expected = json.loads(expected.read_text(encoding="utf-8"))
+theme = next(entry for entry in theme_expected if entry["route"] == "cc-orch/" and entry["record"] == "theme labels")
+theme["after"] = [["Dark theme", "Switch to dark theme", "", ""]]
+theme_file = work / "theme.json"
+theme_file.write_text(json.dumps(theme_expected), encoding="utf-8")
+theme_button = r'(<button\b[^>]*\bdata-pk="theme-toggle"[^>]*)>'
+change("c8 a whitespace-only change to a theme label is not a change", "cc-orch/index.html", theme_button,
+       r'\1 aria-label="  Switch to dark&#10;  theme ">', None, ("--expected", str(theme_file)))
+change("c9 a real theme label change is still a change", "cc-orch/index.html", theme_button,
+       r'\1 aria-label="Switch to light theme">', "UNEXPECTED /cc-orch/ theme labels", ("--expected", str(theme_file)))
+change("c10 a template directly inside an SVG is a live SVG element and is recorded", "cc-orch/index.html",
+       r'(<figure\s+id="fig-arch"[^>]*>[\s\S]*?<svg\b[^>]*>)',
+       r'\1<template><path d="M0 0L1 1"></path></template>', "UNEXPECTED /cc-orch/ figure #fig-arch/SVG")
+change("c11 a template element carrying the language control attributes is read like the runtime selector",
+       "cc-orch/index.html", r'(<body\b[^>]*>)',
+       r'\1<template data-site-controls data-other-name="Wrong" data-other-label="Wrong"></template>',
+       "UNEXPECTED /cc-orch/ language link runtime name")
+change("c12 an id on a template element itself is recorded", "cc-orch/index.html", r'(<main\b[^>]*>)',
+       r'\1<template id="main"></template>', "duplicate id main")
+change("c13 a template control inside inline SVG is live and still read", "cc-orch/index.html", r'(<body\b[^>]*>)',
+       r'\1<svg><template><g data-site-controls data-other-name="Wrong" data-other-label="Wrong"></g></template></svg>',
+       "UNEXPECTED /cc-orch/ language link runtime name")
+change("c14 a template control under a non-HTML MathML annotation is live and still read",
+       "cc-orch/index.html", r'(<body\b[^>]*>)',
+       r'\1<math><annotation-xml encoding="application/xml"><template>'
+       '<mrow data-site-controls data-other-name="Wrong" data-other-label="Wrong"></mrow>'
+       '</template></annotation-xml></math>', "UNEXPECTED /cc-orch/ language link runtime name")
+change("c15 a template under an HTML MathML annotation stays inert", "cc-orch/index.html", r'(<main\b[^>]*>)',
+       r'\1<math><annotation-xml encoding="TEXT/HTML"><template><div id="main"></div></template>'
+       '</annotation-xml></math>', None)
+
+sys.exit(int(failures > 0))
 PY
-echo '# content-diff tests: 25 mutation checks and 1 hidden-content control passed'
+echo '# content-diff tests: 40 mutation checks and 1 hidden-content control passed'
