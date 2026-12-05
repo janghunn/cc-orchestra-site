@@ -80,8 +80,12 @@ class Element:
         node = self.parent
         while node:
             if node.tag in ("svg", "math", "foreignobject", "desc", "title",
-                            "mi", "mo", "mn", "ms", "mtext", "annotation-xml"):
+                            "mi", "mo", "mn", "ms", "mtext"):
                 return node.tag in ("svg", "math")
+            if node.tag == "annotation-xml":
+                encoding = node.attrs.get("encoding", "")
+                if encoding.isascii() and encoding.lower() in ("text/html", "application/xhtml+xml"):
+                    return False
             node = node.parent
         return False
 

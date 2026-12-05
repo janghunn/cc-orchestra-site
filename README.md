@@ -61,7 +61,8 @@ templates that form the whole argument, with or without extra parentheses. It re
 begin with `${...}` or a bare text prefix. A template inside a conditional or other expression skips
 that check. Use `./`, `../`, or a URL scheme as the literal prefix. The check does not trace values
 through variables, calls, property lookups, or call arguments. A script with a computed import must
-parse as a module.
+parse as a module. As before, the module lexer skips an import immediately after a file-leading
+byte-order mark, so the build skips rewriting and checking that import.
 
 Known over-rejections include slash-led literals used in comparisons or `&&`, templates beginning
 with `${...}`, classic scripts with `<!--` comments, some array spreads and nested `??` expressions,

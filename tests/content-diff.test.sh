@@ -175,7 +175,15 @@ change("c12 an id on a template element itself is recorded", "cc-orch/index.html
 change("c13 a template control inside inline SVG is live and still read", "cc-orch/index.html", r'(<body\b[^>]*>)',
        r'\1<svg><template><g data-site-controls data-other-name="Wrong" data-other-label="Wrong"></g></template></svg>',
        "UNEXPECTED /cc-orch/ language link runtime name")
+change("c14 a template control under a non-HTML MathML annotation is live and still read",
+       "cc-orch/index.html", r'(<body\b[^>]*>)',
+       r'\1<math><annotation-xml encoding="application/xml"><template>'
+       '<mrow data-site-controls data-other-name="Wrong" data-other-label="Wrong"></mrow>'
+       '</template></annotation-xml></math>', "UNEXPECTED /cc-orch/ language link runtime name")
+change("c15 a template under an HTML MathML annotation stays inert", "cc-orch/index.html", r'(<main\b[^>]*>)',
+       r'\1<math><annotation-xml encoding="TEXT/HTML"><template><div id="main"></div></template>'
+       '</annotation-xml></math>', None)
 
 sys.exit(int(failures > 0))
 PY
-echo '# content-diff tests: 38 mutation checks and 1 hidden-content control passed'
+echo '# content-diff tests: 40 mutation checks and 1 hidden-content control passed'

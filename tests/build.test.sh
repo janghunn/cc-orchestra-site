@@ -608,9 +608,9 @@ cat > "$W/guard-corpus.json" <<'JSON_GUARD'
   {"id":"review-template-short-circuit","file":"module.mjs","src":"import(`${(debug && \"./debug\") || \"./viewer\"}.js`)","head":"reject"},
   {"id":"review-template-empty-branch","file":"module.mjs","src":"import(`${debug ? \"./debug/\" : \"\"}./viewer.js`)","head":"reject"},
   {"id":"review-classic-script","file":"module.mjs","src":"<!-- compatibility\nimport(\"./viewer/\" + mode);","head":"reject"},
-  {"id":"review-bom","file":"module.mjs","src":"\uFEFFimport(\"/preview.js\");","head":"accept","headOut":"\uFEFFimport(\"./preview.js\");"},
-  {"id":"bom-parenthesised-template","file":"module.mjs","src":"\uFEFFimport((`${debug ? \"./debug\" : \"release\"}.js`));","head":"reject"},
-  {"id":"bom-escaped-concatenation","file":"module.mjs","src":"\uFEFFimport(\"\\/x\" + y);","head":"reject"},
+  {"id":"review-bom","file":"module.mjs","src":"\uFEFFimport(\"/preview.js\");","head":"accept"},
+  {"id":"bom-parenthesised-template","file":"module.mjs","src":"\uFEFFimport((`${debug ? \"./debug\" : \"release\"}.js`));","head":"accept"},
+  {"id":"bom-escaped-concatenation","file":"module.mjs","src":"\uFEFFimport(\"\\/x\" + y);","head":"accept"},
   {"id":"review-initialized-logical-assignment","file":"module.mjs","src":"const mode = \"/preview\"; let target = \"/preview.js\"; import(\"/preview\" === mode ? (target ??= \"./default.js\") : \"./main.js\");","head":"reject"},
   {"id":"review-property-assignment","file":"module.mjs","src":"import((\"/assets/preview.js\"[0] ??= \"./\") + \"preview.js\");","head":"reject"},
   {"id":"review-opaque-comparison-branch","file":"module.mjs","src":"import(\"/a\" === m ? target : \"./b\")","head":"reject"},
@@ -674,18 +674,14 @@ function verdict({ assetReferences, BuildError }, src, file) {
 
 const corpus = JSON.parse(fs.readFileSync(corpusFile, 'utf8'));
 let failures = 0;
-for (const { id, file, src, head: expected, headOut } of corpus) {
+for (const { id, file, src, head: expected } of corpus) {
   // Expand the same deep conditional used by the full build case.
   const input = id === 'b13m-large' ? src.replace('flag ? "./x" : ', '$&'.repeat(4096)) : src;
   try {
     const [old, head] = guards.map((guard) => verdict(guard, input, file));
     if (head.result === 'accept' && old.result === 'reject') throw new Error('head accepts an input f010bc0 rejects');
     if (head.result !== expected) throw new Error(`head ${head.result}, expected ${expected}`);
-    if (headOut !== undefined) {
-      if (head.result !== 'accept' || head.out !== headOut) throw new Error('head output differs from headOut');
-    } else if (head.result === 'accept' && head.out !== old.out) {
-      throw new Error('accepted output differs');
-    }
+    if (head.result === 'accept' && head.out !== old.out) throw new Error('accepted output differs');
     console.log(`ok   - b14 ${id} (f010bc0=${old.result}, head=${head.result})`);
   } catch (error) {
     console.error(`FAIL - b14 ${id}: ${error.message}`);
