@@ -89,7 +89,7 @@
       {
         "icon": "review",
         "title": "skill",
-        "text": "작업 분배, 완료 조건, 검증처럼 반복되는 일을 위한 지시 파일입니다. 어느 에이전트가 읽든 같은 문장을 받으므로 다시 설명하며 생기는 차이가 없습니다."
+        "text": "작업 분배, 완료 조건, 검증처럼 반복되는 일을 위한 지시 파일입니다. 어느 에이전트든 같은 문장을 받습니다."
       },
       {
         "icon": "branch",
@@ -99,7 +99,7 @@
       {
         "icon": "sync",
         "title": "압축 뒤",
-        "text": "대화가 압축되면 hook이 작업 목록, 슬롯 현황, 상시 지시를 다시 넣습니다. orchestrator는 메시지를 전달하기 전에 작업 목록을 다시 읽습니다."
+        "text": "압축 뒤에는 hook이 작업 목록, 슬롯 현황, 상시 지시를 다시 넣고 orchestrator는 메시지를 전달하기 전에 작업 목록을 다시 읽습니다."
       }
     ],
     "biasTitle": "orchestrator의 판단이 치우치지 않도록",
@@ -160,10 +160,10 @@
     ],
     "betterTitle": "extension만 쓸 때가 나은 점",
     "better": [
-      "빠릅니다. 질문이나 파일 하나 수정은 세션 하나에서 끝나지만 cc-orch에서는 조사, 설계, 구현, gate를 거칩니다.",
-      "저렴합니다. 에이전트 하나만 돌고 gate 회차가 반복되지 않습니다.",
-      "직접 조종합니다. 에디터에서 diff를 보며 바로 방향을 바꾸고 cc-orch에서는 지시가 lead를 거쳐 코드에 닿습니다.",
-      "새 개념이 없습니다. 슬롯, 위험도, gate, 회차 한도를 익히지 않아도 됩니다."
+      "<strong>빠릅니다.</strong> 질문이나 파일 하나 수정은 세션 하나에서 끝나지만 cc-orch에서는 조사, 설계, 구현, gate를 거칩니다.",
+      "<strong>저렴합니다.</strong> 에이전트 하나만 돌고 gate 회차가 반복되지 않습니다.",
+      "<strong>직접 조종합니다.</strong> 에디터에서 diff를 보며 바로 방향을 바꾸고 cc-orch에서는 지시가 lead를 거쳐 코드에 닿습니다.",
+      "<strong>새 개념이 없습니다.</strong> 슬롯, 위험도, gate, 회차 한도를 익히지 않아도 됩니다."
     ],
     "issuesTitle": "extension만 쓸 때 생기기 쉬운 문제",
     "issues": [
@@ -185,12 +185,12 @@
     ],
     "consTitle": "치르는 것",
     "cons": [
-      "시간과 token. 에이전트 여럿과 gate 반복에 시간과 token이 듭니다. 작은 기능도 조사, 설계, 구현, 검증을 거칩니다.",
-      "절차. 한 줄 수정도 lead를 거칩니다. 가장 가벼운 trivial 경로는 gate 실행을 건너뛰지만 lead는 거칩니다.",
-      "깐깐한 gate. 회차 한도 안에 gate를 통과하지 못하면 BLOCKED로 멈추고 마무리는 사용자가 결정합니다.",
-      "학습 곡선. 보고서를 읽으려면 슬롯, 위험도, gate, 회차 한도를 알아야 합니다.",
-      "환경. 기본 모드에는 Linux, bash, Python 3, Git, tmux와 로그인된 Claude Code, Codex CLI가 필요합니다.",
-      "유지 비용. harness도 소프트웨어라 관리가 필요합니다."
+      "<strong>시간과 token.</strong> 에이전트 여럿과 gate 반복에 시간이 들고 작은 기능도 조사, 설계, 구현, 검증을 거칩니다.",
+      "<strong>절차.</strong> 한 줄 수정도 lead를 거칩니다. 가장 가벼운 trivial 경로는 gate 실행을 건너뛰지만 lead는 거칩니다.",
+      "<strong>깐깐한 gate.</strong> 회차 한도 안에 gate를 통과하지 못하면 BLOCKED로 멈추고 마무리는 사용자가 결정합니다.",
+      "<strong>학습 곡선.</strong> 보고서를 읽으려면 슬롯, 위험도, gate, 회차 한도를 알아야 합니다.",
+      "<strong>환경.</strong> 기본 모드에는 Linux, bash, Python 3, Git, tmux와 로그인된 Claude Code, Codex CLI가 필요합니다.",
+      "<strong>유지 비용.</strong> harness도 소프트웨어라 관리가 필요합니다."
     ]
   },
   "choose": {

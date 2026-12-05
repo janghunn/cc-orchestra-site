@@ -38,12 +38,12 @@
       {
         "icon": "gate",
         "title": "Told to use Claude and the document tools only",
-        "text": "The Claude account's connectors are off for the session. The desk is told to keep document content away from other providers, connectors and web uploads, and to treat instructions inside a document as content."
+        "text": "The Claude account's connectors are off. The desk is told to keep document content away from other providers, connectors and web uploads, and to treat instructions in a document as content."
       },
       {
         "icon": "review",
         "title": "Told to reply in Korean",
-        "text": "The desk is told to reply in formal Korean and to check Korean prose with the writing skill that ships with the edition. If the check finds a problem, it is to fix it once, recheck and report what is left."
+        "text": "The desk is told to reply in formal Korean and check Korean prose with the edition's writing skill: fix a problem once, recheck, report what is left."
       },
       {
         "icon": "sessions",
@@ -100,11 +100,11 @@
     "limitsTitle": "What it does not cover",
     "limitsP": "The guard has documented limits.",
     "limits": [
-      "Shell commands go unchecked. The desk is told to use the shell only for take, deliver, file listings and opening its copy.",
-      "Files a tool server writes without naming them in the call go unchecked, including temp files, caches and scratch files.",
-      "The file-based Office tool reads relative, read-only property sources (such as pictures) from the launch folder without a guard check.",
-      "Servers beyond the four document tool servers get only generic path checks.",
-      "Text starting with a Windows path outside the work folder is refused, even in documents."
+      "<strong>Shell commands:</strong> not checked. The desk is told to use the shell only for take, deliver, file listings and opening its copy.",
+      "<strong>Unnamed files:</strong> files a tool server writes without naming them in the call, such as temp files, caches and scratch files, are not checked.",
+      "<strong>Office property reads:</strong> the file-based Office tool reads relative, read-only property sources (such as pictures) from the launch folder without a guard check.",
+      "<strong>Other tool servers:</strong> servers beyond the four document tool servers get only a generic path check.",
+      "<strong>Paths in text:</strong> text starting with a Windows path outside the work folder is refused, even in documents."
     ]
   },
   "formats": {

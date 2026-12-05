@@ -89,7 +89,7 @@
       {
         "icon": "review",
         "title": "Skills",
-        "text": "Reusable instruction files for recurring work such as dispatch, acceptance criteria and verification. Every agent that reads one gets the same wording, not a retelling."
+        "text": "Reusable instruction files for recurring work such as dispatch, acceptance criteria and verification: every agent gets the same wording."
       },
       {
         "icon": "branch",
@@ -99,7 +99,7 @@
       {
         "icon": "sync",
         "title": "After a compaction",
-        "text": "After the chat is compacted, a hook restores the task registry, slot board and standing instructions. The orchestrator re-reads the registry before relaying messages."
+        "text": "After a compaction, a hook restores the registry, slot board and standing instructions; the orchestrator re-reads the registry before relaying a message."
       }
     ],
     "biasTitle": "Keeping the orchestrator honest",
@@ -160,10 +160,10 @@
     ],
     "betterTitle": "Where the extensions alone are better",
     "better": [
-      "Speed: a question or a one-file fix ends in one session; through cc-orch it goes through investigation, design, implementation and gates.",
-      "Cost: one agent runs, and no gate rounds repeat.",
-      "Control: you watch the diff in the editor and steer at once. In cc-orch your instructions reach the code through a lead.",
-      "No new concepts: no slots, risk levels, gates or round caps to learn."
+      "<strong>Speed:</strong> a question or a one-file fix ends in one session; through cc-orch it goes through investigation, design, implementation and gates.",
+      "<strong>Cost:</strong> one agent runs, and no gate rounds repeat.",
+      "<strong>Control:</strong> you watch the diff in the editor and steer at once. In cc-orch your instructions reach the code through a lead.",
+      "<strong>No new concepts:</strong> no slots, risk levels, gates or round caps to learn."
     ],
     "issuesTitle": "Problems that come up with the extensions alone",
     "issues": [
@@ -185,12 +185,12 @@
     ],
     "consTitle": "Costs",
     "cons": [
-      "Time and tokens: several agents and repeated gate rounds. Even a small feature goes through investigation, design, implementation and verification.",
-      "Procedure: even a one-line change goes through a lead. The lightest path, trivial, skips the gate run but not the lead.",
-      "Strict gates: a task that misses its gates within the round cap stops as BLOCKED, and closing it takes your decision.",
-      "A learning curve: reports use slots, risk levels, gates and round caps.",
-      "Platform: the default mode needs Linux, bash, Python 3, Git, tmux, and Claude Code and Codex CLI signed in.",
-      "Upkeep: the harness is software too, and it needs maintenance."
+      "<strong>Time and tokens:</strong> several agents and repeated gate rounds; even a small feature goes through investigation, design, implementation and verification.",
+      "<strong>Procedure:</strong> even a one-line change goes through a lead. The lightest path, trivial, skips the gate run but not the lead.",
+      "<strong>Strict gates:</strong> a task that misses its gates within the round cap stops as BLOCKED, and closing it takes your decision.",
+      "<strong>A learning curve:</strong> reports use slots, risk levels, gates and round caps.",
+      "<strong>Platform:</strong> the default mode needs Linux, bash, Python 3, Git, tmux, and Claude Code and Codex CLI signed in.",
+      "<strong>Upkeep:</strong> the harness is software too, and it needs maintenance."
     ]
   },
   "choose": {
