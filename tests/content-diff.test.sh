@@ -163,16 +163,19 @@ change("c8 a whitespace-only change to a theme label is not a change", "cc-orch/
        r'\1 aria-label="  Switch to dark&#10;  theme ">', None, ("--expected", str(theme_file)))
 change("c9 a real theme label change is still a change", "cc-orch/index.html", theme_button,
        r'\1 aria-label="Switch to light theme">', "UNEXPECTED /cc-orch/ theme labels", ("--expected", str(theme_file)))
-change("c10 a template inside a figure SVG is not recorded", "cc-orch/index.html",
+change("c10 a template directly inside an SVG is a live SVG element and is recorded", "cc-orch/index.html",
        r'(<figure\s+id="fig-arch"[^>]*>[\s\S]*?<svg\b[^>]*>)',
-       r'\1<template><path d="M0 0L1 1"></path></template>', None)
+       r'\1<template><path d="M0 0L1 1"></path></template>', "UNEXPECTED /cc-orch/ figure #fig-arch/SVG")
 change("c11 a template element carrying the language control attributes is read like the runtime selector",
        "cc-orch/index.html", r'(<body\b[^>]*>)',
        r'\1<template data-site-controls data-other-name="Wrong" data-other-label="Wrong"></template>',
        "UNEXPECTED /cc-orch/ language link runtime name")
 change("c12 an id on a template element itself is recorded", "cc-orch/index.html", r'(<main\b[^>]*>)',
        r'\1<template id="main"></template>', "duplicate id main")
+change("c13 a template control inside inline SVG is live and still read", "cc-orch/index.html", r'(<body\b[^>]*>)',
+       r'\1<svg><template><g data-site-controls data-other-name="Wrong" data-other-label="Wrong"></g></template></svg>',
+       "UNEXPECTED /cc-orch/ language link runtime name")
 
 sys.exit(int(failures > 0))
 PY
-echo '# content-diff tests: 37 mutation checks and 1 hidden-content control passed'
+echo '# content-diff tests: 38 mutation checks and 1 hidden-content control passed'

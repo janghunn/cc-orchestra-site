@@ -798,24 +798,21 @@ function assetReferences(source, file, rewrite) {
     });
   const js = (text) => {
     const edits = [];
-    // Rollup's offsets exclude a leading byte-order mark.
-    const astOffset = text.startsWith('\uFEFF') ? 1 : 0;
+    const scan = text.startsWith('\uFEFF') ? ' ' + text.slice(1) : text;
     let importSources;
-    for (const entry of parseModules(text, file)[0]) {
+    for (const entry of parseModules(scan, file)[0]) {
       let { specifier: value, glob } = entry;
       if (entry.type === 'dynamic' && (value === undefined || glob)) {
         const snippet = text.slice(entry.start, entry.end).replace(/^[\s(]+/, '');
         if (/^["'`]\//.test(snippet)) fail(`${file}: root-relative dynamic import built at runtime: ${snippet}`);
-        importSources ??= dynamicImportSources(text);
+        importSources ??= dynamicImportSources(scan);
         // The import token identifies this call even when its argument contains another import.
-        const source = importSources.get(entry.importStart - astOffset);
-        const matched = source && source.start >= entry.start - astOffset && source.end <= entry.end - astOffset
+        const source = importSources.get(entry.importStart);
+        const matched = source && source.start >= entry.start && source.end <= entry.end
           ? source : undefined;
         // The lexer does not report a glob when parentheses wrap the template.
         if (!glob && matched?.type === 'TemplateLiteral' && matched.expressions.length) {
-          const quasis = matched.quasis.map((quasi) => quasi.value.cooked);
-          if (quasis.includes(null)) fail(`${file}: cannot analyze dynamic import: ${snippet}`);
-          value = quasis.join('*');
+          value = matched.quasis.map((quasi) => quasi.value.raw).join('*');
           glob = true;
         }
         if (rootRelativeDynamicImport(matched, file, snippet)) fail(`${file}: root-relative dynamic import built at runtime: ${snippet}`);

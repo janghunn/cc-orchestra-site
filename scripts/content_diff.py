@@ -76,12 +76,21 @@ class Element:
     def excluded(self):
         return self.tag in ("script", "style", "template", "symbol") or "hidden" in self.attrs
 
+    def foreign(self):
+        node = self.parent
+        while node:
+            if node.tag in ("svg", "math", "foreignobject", "desc", "title",
+                            "mi", "mo", "mn", "ms", "mtext", "annotation-xml"):
+                return node.tag in ("svg", "math")
+            node = node.parent
+        return False
+
     def walk(self, visible=False, omit=()):
         if id(self) in omit or (visible and self.excluded()):
             return
         yield self
-        # The template element is in the document tree. Its content is inert.
-        if self.tag == "template":
+        # HTML template elements are in the document tree, but their children are inert.
+        if self.tag == "template" and not self.foreign():
             return
         for child in self.children:
             if isinstance(child, Element):
@@ -157,7 +166,7 @@ def geometry(node, base):
         {key: value(key, raw) for key, raw in node.attrs.items() if key in GEOMETRY},
         [geometry(child, base) if isinstance(child, Element) else normalize(child)
          for child in node.children
-         if (child.tag != "template" if isinstance(child, Element) else normalize(child))],
+         if ((child.tag != "template" or child.foreign()) if isinstance(child, Element) else normalize(child))],
     ]
 
 

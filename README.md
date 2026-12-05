@@ -56,10 +56,12 @@ includes `assets/`, `_astro/`, `fonts/`, `favicon.svg`, `robots.txt` and `.nojek
 
 The build rewrites literal imports such as `import("/x.js")` to relative paths. For computed imports,
 it keeps the earlier rule rejecting argument text that starts with a quote followed by `/`. It also
-rejects arguments whose parsed value can start with `/`. Templates that begin with `${...}`, with
-or without extra parentheses, and templates with bare text prefixes fail as bare specifiers. Use
-`./`, `../`, or a URL scheme as the literal prefix. The check does not trace values through variables,
-calls, property lookups, or call arguments. A script with a computed import must parse as a module.
+rejects arguments whose parsed value can start with `/`. The bare-specifier check covers interpolated
+templates that form the whole argument, with or without extra parentheses. It rejects templates that
+begin with `${...}` or a bare text prefix. A template inside a conditional or other expression skips
+that check. Use `./`, `../`, or a URL scheme as the literal prefix. The check does not trace values
+through variables, calls, property lookups, or call arguments. A script with a computed import must
+parse as a module.
 
 Known over-rejections include slash-led literals used in comparisons or `&&`, templates beginning
 with `${...}`, classic scripts with `<!--` comments, some array spreads and nested `??` expressions,

@@ -567,13 +567,13 @@ else
 fi
 
 fresh
-# Deliberately retain the baseline lexer behavior for review-bom. Both revisions
-# accept the input unchanged because the lexer misses the first import after a BOM.
 cat > "$W/guard-corpus.json" <<'JSON_GUARD'
 [
   {"id":"b9d-literals","file":"module.mjs","src":"import \"/probe.js\"; export { probe } from \"/probe.js\"; import(\"/probe.js\");","head":"accept"},
+  {"id":"b9d-inline-html","file":"cc-orch/index.html","src":"<img id=\"space-src\" src=\" &#9;/favicon.svg \" alt=\"\"><script type=\"module\">import \"/cc-orch/probe.js\";</script>","head":"accept"},
   {"id":"b9f-bare-static","file":"module.mjs","src":"import \"probe.js\";","head":"reject"},
   {"id":"b9g-bare-dynamic","file":"module.mjs","src":"import(\"assets/probe.js\");","head":"reject"},
+  {"id":"b9g-inline-bare","file":"cc-orch/index.html","src":"<script type=\"module\">import(\"assets/probe.js\");</script>","head":"reject"},
   {"id":"b9j-root-template","file":"module.mjs","src":"import(`/a/${x}.js`);","head":"reject"},
   {"id":"b9k-root-concatenation","file":"module.mjs","src":"import(\"/a-\" + x + \".js\");","head":"reject"},
   {"id":"b9m-safe-computed","file":"module.mjs","src":"import(\"./a-\" + x + \".js\");\nimport(name);\nimport(\"https://example.invalid/\" + name);","head":"accept"},
@@ -608,12 +608,16 @@ cat > "$W/guard-corpus.json" <<'JSON_GUARD'
   {"id":"review-template-short-circuit","file":"module.mjs","src":"import(`${(debug && \"./debug\") || \"./viewer\"}.js`)","head":"reject"},
   {"id":"review-template-empty-branch","file":"module.mjs","src":"import(`${debug ? \"./debug/\" : \"\"}./viewer.js`)","head":"reject"},
   {"id":"review-classic-script","file":"module.mjs","src":"<!-- compatibility\nimport(\"./viewer/\" + mode);","head":"reject"},
-  {"id":"review-bom","file":"module.mjs","src":"\uFEFFimport(\"/preview.js\");","head":"accept"},
+  {"id":"review-bom","file":"module.mjs","src":"\uFEFFimport(\"/preview.js\");","head":"accept","headOut":"\uFEFFimport(\"./preview.js\");"},
+  {"id":"bom-parenthesised-template","file":"module.mjs","src":"\uFEFFimport((`${debug ? \"./debug\" : \"release\"}.js`));","head":"reject"},
+  {"id":"bom-escaped-concatenation","file":"module.mjs","src":"\uFEFFimport(\"\\/x\" + y);","head":"reject"},
   {"id":"review-initialized-logical-assignment","file":"module.mjs","src":"const mode = \"/preview\"; let target = \"/preview.js\"; import(\"/preview\" === mode ? (target ??= \"./default.js\") : \"./main.js\");","head":"reject"},
   {"id":"review-property-assignment","file":"module.mjs","src":"import((\"/assets/preview.js\"[0] ??= \"./\") + \"preview.js\");","head":"reject"},
   {"id":"review-opaque-comparison-branch","file":"module.mjs","src":"import(\"/a\" === m ? target : \"./b\")","head":"reject"},
   {"id":"escaped-literal","file":"module.mjs","src":"import(\"\\/x.js\")","head":"accept"},
   {"id":"commented-literal","file":"module.mjs","src":"import(/* c */ \"/x.js\")","head":"accept"},
+  {"id":"hex-escaped-literal","file":"module.mjs","src":"import(\"\\x2fassets/x.js\");","head":"accept"},
+  {"id":"hex-escaped-concatenation","file":"module.mjs","src":"import(\"\\x2fassets/\" + x);","head":"reject"},
   {"id":"escaped-root-template","file":"module.mjs","src":"import(`\\/a/${x}`)","head":"reject"},
   {"id":"regex","file":"module.mjs","src":"import(/x/)","head":"reject"},
   {"id":"array","file":"module.mjs","src":"import([\"/a\"])","head":"reject"},
@@ -623,7 +627,10 @@ cat > "$W/guard-corpus.json" <<'JSON_GUARD'
   {"id":"and-floor","file":"module.mjs","src":"import(\"/a\" && name)","head":"reject"},
   {"id":"relative-assignment","file":"module.mjs","src":"import(flag ? (t ??= \"./d.js\") : \"./m.js\")","head":"accept"},
   {"id":"private-name","file":"module.mjs","src":"class C { #p = \"./x.js\"; m() { return import(this.#p); } }","head":"accept"},
-  {"id":"parenthesised-cooked-relative-template","file":"module.mjs","src":"import((`\\u002e\\x2f${part}/${name}.js`));","head":"accept"},
+  {"id":"template-branch-bare","file":"module.mjs","src":"import(debug ? \"./debug.js\" : `assets/${1}.js`);","head":"accept"},
+  {"id":"escaped-relative-template","file":"module.mjs","src":"import(`.\\/${part}.js`);","head":"reject"},
+  {"id":"parenthesised-escaped-relative-template","file":"module.mjs","src":"import((`.\\/${part}.js`));","head":"reject"},
+  {"id":"parenthesised-cooked-relative-template","file":"module.mjs","src":"import((`\\u002e\\x2f${part}/${name}.js`));","head":"reject"},
   {"id":"parenthesised-escaped-root-template","file":"module.mjs","src":"import((`\\/a/${x}`));","head":"reject"},
   {"id":"parenthesised-invalid-template-escape","file":"module.mjs","src":"import((`./bad\\xZ${x}`));","head":"reject"},
   {"id":"missing-argument","file":"module.mjs","src":"import();","head":"reject"},
@@ -667,14 +674,18 @@ function verdict({ assetReferences, BuildError }, src, file) {
 
 const corpus = JSON.parse(fs.readFileSync(corpusFile, 'utf8'));
 let failures = 0;
-for (const { id, file, src, head: expected } of corpus) {
+for (const { id, file, src, head: expected, headOut } of corpus) {
   // Expand the same deep conditional used by the full build case.
   const input = id === 'b13m-large' ? src.replace('flag ? "./x" : ', '$&'.repeat(4096)) : src;
   try {
     const [old, head] = guards.map((guard) => verdict(guard, input, file));
     if (head.result === 'accept' && old.result === 'reject') throw new Error('head accepts an input f010bc0 rejects');
     if (head.result !== expected) throw new Error(`head ${head.result}, expected ${expected}`);
-    if (head.result === 'accept' && head.out !== old.out) throw new Error('accepted output differs');
+    if (headOut !== undefined) {
+      if (head.result !== 'accept' || head.out !== headOut) throw new Error('head output differs from headOut');
+    } else if (head.result === 'accept' && head.out !== old.out) {
+      throw new Error('accepted output differs');
+    }
     console.log(`ok   - b14 ${id} (f010bc0=${old.result}, head=${head.result})`);
   } catch (error) {
     console.error(`FAIL - b14 ${id}: ${error.message}`);
