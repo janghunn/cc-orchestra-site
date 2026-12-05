@@ -746,45 +746,6 @@ function importPrefix(node) {
   }
 }
 
-function relativeStart(node) {
-  const pending = [node];
-  while (pending.length) {
-    const part = pending.pop();
-    switch (part.type) {
-      case 'Literal':
-        if (typeof part.value !== 'string' || !moduleSpecifierStart.test(part.value)) return false;
-        break;
-      case 'TemplateLiteral': {
-        const { cooked } = part.quasis[0].value;
-        if (cooked === '' && part.expressions.length) pending.push(part.expressions[0]);
-        else if (cooked === null || !moduleSpecifierStart.test(cooked)) return false;
-        break;
-      }
-      case 'BinaryExpression':
-        if (part.operator !== '+') return false;
-        pending.push(part.left);
-        break;
-      case 'ConditionalExpression':
-      case 'LogicalExpression':
-        pushImportBranches(pending, part);
-        break;
-      case 'SequenceExpression':
-        pending.push(part.expressions.at(-1));
-        break;
-      case 'AwaitExpression':
-        pending.push(part.argument);
-        break;
-      case 'AssignmentExpression':
-        if (part.operator !== '=') return false;
-        pending.push(part.right);
-        break;
-      default:
-        return false;
-    }
-  }
-  return true;
-}
-
 function dynamicImportSources(text) {
   const sources = new Map();
   let program;
@@ -841,25 +802,29 @@ function assetReferences(source, file, rewrite) {
     const astOffset = text.startsWith('\uFEFF') ? 1 : 0;
     let importSources;
     for (const entry of parseModules(text, file)[0]) {
-      const value = entry.specifier;
-      if (entry.type === 'dynamic' && (value === undefined || entry.glob)) {
+      let { specifier: value, glob } = entry;
+      if (entry.type === 'dynamic' && (value === undefined || glob)) {
         const snippet = text.slice(entry.start, entry.end).replace(/^[\s(]+/, '');
+        if (/^["'`]\//.test(snippet)) fail(`${file}: root-relative dynamic import built at runtime: ${snippet}`);
         importSources ??= dynamicImportSources(text);
         // The import token identifies this call even when its argument contains another import.
         const source = importSources.get(entry.importStart - astOffset);
         const matched = source && source.start >= entry.start - astOffset && source.end <= entry.end - astOffset
           ? source : undefined;
-        if (rootRelativeDynamicImport(matched, file, snippet)) fail(`${file}: root-relative dynamic import built at runtime: ${snippet}`);
-        if (entry.glob && value?.startsWith('*')) {
-          if (!relativeStart(matched)) fail(`${file}: bare module specifier: ${value}`);
-          continue;
+        // The lexer does not report a glob when parentheses wrap the template.
+        if (!glob && matched?.type === 'TemplateLiteral' && matched.expressions.length) {
+          const quasis = matched.quasis.map((quasi) => quasi.value.cooked);
+          if (quasis.includes(null)) fail(`${file}: cannot analyze dynamic import: ${snippet}`);
+          value = quasis.join('*');
+          glob = true;
         }
+        if (rootRelativeDynamicImport(matched, file, snippet)) fail(`${file}: root-relative dynamic import built at runtime: ${snippet}`);
       }
       if (value === undefined) continue;
       let url = visit(value);
       if (url !== value) {
         // The lexer can also decode an escaped leading slash in a template glob.
-        if (entry.glob) fail(`${file}: root-relative module template: ${value}`);
+        if (glob) fail(`${file}: root-relative module template: ${value}`);
         if (!/^\.\.?\//.test(url)) url = './' + url;
         const dynamic = entry.type === 'dynamic';
         edits.push([entry.start - (dynamic ? 0 : 1), entry.end + (dynamic ? 0 : 1),

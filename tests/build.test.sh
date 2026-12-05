@@ -495,15 +495,9 @@ else
 fi
 
 fresh
-printf '%s\n' 'import("/a" === name ? "./one.js" : "./two.js");' > "$R/src/static/module.mjs"
-run 0 "b13a a slash-led comparison operand in a conditional builds" "build: OK" --out "$W/comparison"
-if cmp -s "$R/src/static/module.mjs" "$W/comparison/module.mjs"; then
-  ok "b13b the comparison-operand import is preserved byte for byte"
-else
-  bad "b13b the comparison-operand import changed"
-fi
-
 runtime_import_error='root-relative dynamic import built at runtime'
+printf '%s\n' 'import("/a" === name ? "./one.js" : "./two.js");' > "$R/src/static/module.mjs"
+run 1 "b13a a comparison operand behind a slash-led literal stays rejected (listed over-rejection)" "$runtime_import_error" --out "$W/comparison"
 printf '%s\n' 'import("\/x" + y);' > "$R/src/static/module.mjs"
 run 1 "b13c an escaped leading slash in a concatenation is rejected" "$runtime_import_error" --out "$W/escaped-concat"
 printf '%s\n' 'import(flag ? "\/x.js" : "./y.js");' > "$R/src/static/module.mjs"
@@ -539,9 +533,8 @@ import("./local.js" ?? "/fallback.js");
 import("./a.js" || "/b.js");
 import("" && "/c.js");
 import(true ? "./d.js" : "/e.js");
-import(`${flag ? "./debug" : "./release"}.js`);
 JS_IMPORTS
-run 0 "b13q context-dependent, short-circuited and leading-expression template imports build" "build: OK" --out "$W/context-imports"
+run 0 "b13q context-dependent and short-circuited imports build" "build: OK" --out "$W/context-imports"
 if cmp -s "$R/src/static/module.mjs" "$W/context-imports/module.mjs"; then
   ok "b13r those accepted imports are preserved byte for byte"
 else
@@ -555,15 +548,146 @@ printf '%s\n' 'import(`${isDebug ? "./debug" : "release"}.js`);' > "$R/src/stati
 run 1 "b13u a template whose conditional can start with a bare name stays a bare specifier" "bare module specifier" --out "$W/bare-template-branch"
 printf '%s\n' 'function f() { return import(super.isLegacy ? "./legacy.js" : "./modern.js"); }' > "$R/src/static/module.mjs"
 run 1 "b13v super outside a method fails closed" "cannot analyze dynamic import" --out "$W/invalid-super"
-if [ ! -e "$W/escaped-concat" ] && [ ! -e "$W/escaped-branch" ] && [ ! -e "$W/block-comment" ] &&
+printf '%s\n' 'import(`${flag ? "./debug" : "./release"}.js`);' > "$R/src/static/module.mjs"
+run 1 "b13w a leading-expression template stays a bare specifier (listed over-rejection)" "bare module specifier: *.js" --out "$W/leading-template"
+printf '%s\n' 'import("/preview" === mode ? (target ??= "./default.js") : "./main.js");' > "$R/src/static/module.mjs"
+run 1 "b13x the slash-led conditional with a logical assignment is rejected" "$runtime_import_error" --out "$W/logical-assignment"
+printf '%s\n' 'import((`${debug ? "./debug" : "release"}.js`));' > "$R/src/static/module.mjs"
+run 1 "b13y a parenthesised template starting with an expression keeps the bare check" "bare module specifier: *.js" --out "$W/parenthesised-template"
+if [ ! -e "$W/comparison" ] && [ ! -e "$W/escaped-concat" ] && [ ! -e "$W/escaped-branch" ] && [ ! -e "$W/block-comment" ] &&
    [ ! -e "$W/line-comment" ] && [ ! -e "$W/conditional" ] && [ ! -e "$W/logical" ] &&
    [ ! -e "$W/empty-prefix" ] && [ ! -e "$W/method" ] && [ ! -e "$W/malformed-import" ] &&
    [ ! -e "$W/large-conditional" ] && [ ! -e "$W/concat-method" ] && [ ! -e "$W/spread" ] &&
    [ ! -e "$W/short-circuit" ] && [ ! -e "$W/literal-template" ] && [ ! -e "$W/unknown-template" ] &&
-   [ ! -e "$W/bare-template-branch" ] && [ ! -e "$W/invalid-super" ]; then
+   [ ! -e "$W/bare-template-branch" ] && [ ! -e "$W/invalid-super" ] && [ ! -e "$W/leading-template" ] &&
+   [ ! -e "$W/logical-assignment" ] && [ ! -e "$W/parenthesised-template" ]; then
   ok "b13k rejected guard cases publish no output"
 else
   bad "b13k rejected guard cases published output"
+fi
+
+fresh
+# Deliberately retain the baseline lexer behavior for review-bom. Both revisions
+# accept the input unchanged because the lexer misses the first import after a BOM.
+cat > "$W/guard-corpus.json" <<'JSON_GUARD'
+[
+  {"id":"b9d-literals","file":"module.mjs","src":"import \"/probe.js\"; export { probe } from \"/probe.js\"; import(\"/probe.js\");","head":"accept"},
+  {"id":"b9f-bare-static","file":"module.mjs","src":"import \"probe.js\";","head":"reject"},
+  {"id":"b9g-bare-dynamic","file":"module.mjs","src":"import(\"assets/probe.js\");","head":"reject"},
+  {"id":"b9j-root-template","file":"module.mjs","src":"import(`/a/${x}.js`);","head":"reject"},
+  {"id":"b9k-root-concatenation","file":"module.mjs","src":"import(\"/a-\" + x + \".js\");","head":"reject"},
+  {"id":"b9m-safe-computed","file":"module.mjs","src":"import(\"./a-\" + x + \".js\");\nimport(name);\nimport(\"https://example.invalid/\" + name);","head":"accept"},
+  {"id":"b13a-comparison","file":"module.mjs","src":"import(\"/a\" === name ? \"./one.js\" : \"./two.js\");","head":"reject"},
+  {"id":"b13c-escaped-concatenation","file":"module.mjs","src":"import(\"\\/x\" + y);","head":"reject"},
+  {"id":"b13d-escaped-branch","file":"module.mjs","src":"import(flag ? \"\\/x.js\" : \"./y.js\");","head":"reject"},
+  {"id":"b13e-block-comment","file":"module.mjs","src":"import((/* ( */ \"/x.js\"));","head":"reject"},
+  {"id":"b13f-line-comment","file":"module.mjs","src":"import((// )\n\"/x.js\"));","head":"reject"},
+  {"id":"b13g-conditional","file":"module.mjs","src":"import(flag ? \"./one.js\" : \"/two.js\");","head":"reject"},
+  {"id":"b13h-fallback","file":"module.mjs","src":"import(name || \"/fallback.js\");","head":"reject"},
+  {"id":"b13i-empty-prefix","file":"module.mjs","src":"import(\"\" + \"/x.js\");","head":"reject"},
+  {"id":"b13j-method","file":"module.mjs","src":"import(\"/a\".concat(x));","head":"reject"},
+  {"id":"b13l-malformed","file":"module.mjs","src":"import(name +);","head":"reject"},
+  {"id":"b13m-large","file":"module.mjs","src":"import(flag ? \"./x\" : \"/x\");","head":"reject"},
+  {"id":"b13n-concatenation-method","file":"module.mjs","src":"import((\"/assets/\" + \"widget\").concat(\".js\"));","head":"reject"},
+  {"id":"b13o-spread","file":"module.mjs","src":"import(flag ? [...[\"/preview.js\"]] : \"./main.js\");","head":"reject"},
+  {"id":"b13p-short-circuit","file":"module.mjs","src":"import(name ?? \"/x.js\");","head":"reject"},
+  {"id":"b13q-context","file":"module.mjs","src":"\uFEFF/* 한글 😀 */\nclass A extends B { async m() { return import(super.isLegacy ? \"./legacy.js\" : \"./modern.js\"); } }\nclass C { #p = \"./x.js\"; m() { return import(this.#p); } }\nimport(\"./local.js\" ?? \"/fallback.js\");\nimport(\"./a.js\" || \"/b.js\");\nimport(\"\" && \"/c.js\");\nimport(true ? \"./d.js\" : \"/e.js\");\n","head":"accept"},
+  {"id":"b13s-literal-template","file":"module.mjs","src":"import(`assets/${x}.js`);","head":"reject"},
+  {"id":"b13t-unknown-template","file":"module.mjs","src":"const base = \"\"; import(`${base}/preview.js`);","head":"reject"},
+  {"id":"b13u-bare-template-branch","file":"module.mjs","src":"import(`${isDebug ? \"./debug\" : \"release\"}.js`);","head":"reject"},
+  {"id":"b13v-invalid-super","file":"module.mjs","src":"function f() { return import(super.isLegacy ? \"./legacy.js\" : \"./modern.js\"); }","head":"reject"},
+  {"id":"b13w-leading-template","file":"module.mjs","src":"import(`${flag ? \"./debug\" : \"./release\"}.js`);","head":"reject"},
+  {"id":"b13x-logical-assignment","file":"module.mjs","src":"import(\"/preview\" === mode ? (target ??= \"./default.js\") : \"./main.js\");","head":"reject"},
+  {"id":"b13y-parenthesised-template","file":"module.mjs","src":"import((`${debug ? \"./debug\" : \"release\"}.js`));","head":"reject"},
+  {"id":"review-comparison-spread","file":"module.mjs","src":"const mode = \"/preview\"; import(\"/preview\" === mode ? [...[\"/preview.js\"]] : \"./main.js\")","head":"reject"},
+  {"id":"review-decided-fallback","file":"module.mjs","src":"import(\"./local.js\" ?? \"/fallback.js\")","head":"accept"},
+  {"id":"review-later-spread","file":"module.mjs","src":"import([\"./viewer.js#layers=\", ...[\"/preview\", \"base\"]])","head":"reject"},
+  {"id":"review-single-later-spread","file":"module.mjs","src":"import([\"./viewer.js#layers=\", ...[\"/preview\"]])","head":"reject"},
+  {"id":"review-nested-fallback","file":"module.mjs","src":"import((isDebug ? \"./debug.js\" : \"./release.js\") ?? \"/fallback.js\")","head":"reject"},
+  {"id":"review-dot-template","file":"module.mjs","src":"import(`.${isDebug ? \"/debug\" : \"/release\"}.js`)","head":"reject"},
+  {"id":"review-template-short-circuit","file":"module.mjs","src":"import(`${(debug && \"./debug\") || \"./viewer\"}.js`)","head":"reject"},
+  {"id":"review-template-empty-branch","file":"module.mjs","src":"import(`${debug ? \"./debug/\" : \"\"}./viewer.js`)","head":"reject"},
+  {"id":"review-classic-script","file":"module.mjs","src":"<!-- compatibility\nimport(\"./viewer/\" + mode);","head":"reject"},
+  {"id":"review-bom","file":"module.mjs","src":"\uFEFFimport(\"/preview.js\");","head":"accept"},
+  {"id":"review-initialized-logical-assignment","file":"module.mjs","src":"const mode = \"/preview\"; let target = \"/preview.js\"; import(\"/preview\" === mode ? (target ??= \"./default.js\") : \"./main.js\");","head":"reject"},
+  {"id":"review-property-assignment","file":"module.mjs","src":"import((\"/assets/preview.js\"[0] ??= \"./\") + \"preview.js\");","head":"reject"},
+  {"id":"review-opaque-comparison-branch","file":"module.mjs","src":"import(\"/a\" === m ? target : \"./b\")","head":"reject"},
+  {"id":"escaped-literal","file":"module.mjs","src":"import(\"\\/x.js\")","head":"accept"},
+  {"id":"commented-literal","file":"module.mjs","src":"import(/* c */ \"/x.js\")","head":"accept"},
+  {"id":"escaped-root-template","file":"module.mjs","src":"import(`\\/a/${x}`)","head":"reject"},
+  {"id":"regex","file":"module.mjs","src":"import(/x/)","head":"reject"},
+  {"id":"array","file":"module.mjs","src":"import([\"/a\"])","head":"reject"},
+  {"id":"await","file":"module.mjs","src":"import(await \"/x\")","head":"reject"},
+  {"id":"assignment","file":"module.mjs","src":"import(x = \"/a\")","head":"reject"},
+  {"id":"sequence-floor","file":"module.mjs","src":"import((\"/a\", name))","head":"reject"},
+  {"id":"and-floor","file":"module.mjs","src":"import(\"/a\" && name)","head":"reject"},
+  {"id":"relative-assignment","file":"module.mjs","src":"import(flag ? (t ??= \"./d.js\") : \"./m.js\")","head":"accept"},
+  {"id":"private-name","file":"module.mjs","src":"class C { #p = \"./x.js\"; m() { return import(this.#p); } }","head":"accept"},
+  {"id":"parenthesised-cooked-relative-template","file":"module.mjs","src":"import((`\\u002e\\x2f${part}/${name}.js`));","head":"accept"},
+  {"id":"parenthesised-escaped-root-template","file":"module.mjs","src":"import((`\\/a/${x}`));","head":"reject"},
+  {"id":"parenthesised-invalid-template-escape","file":"module.mjs","src":"import((`./bad\\xZ${x}`));","head":"reject"},
+  {"id":"missing-argument","file":"module.mjs","src":"import();","head":"reject"},
+  {"id":"empty-module","file":"module.mjs","src":"","head":"accept"}
+]
+JSON_GUARD
+if (set -o pipefail
+    mkdir "$W/old" &&
+      git -C "$ROOT" archive f010bc0 | tar -x -C "$W/old" &&
+      ln -s "$ROOT/node_modules" "$W/old/node_modules"
+   ) && node --input-type=module - "$W/old" "$R" "$W/guard-corpus.json" <<'JS_DIFFERENTIAL'
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const [oldDir, headDir, corpusFile] = process.argv.slice(2);
+const guards = [];
+for (const dir of [oldDir, headDir]) {
+  const script = path.join(dir, 'scripts/build.mjs');
+  const harness = path.join(dir, 'scripts/guard-harness.mjs');
+  const source = fs.readFileSync(script, 'utf8');
+  const main = '\nmain();\n';
+  if (!source.endsWith(main)) throw new Error(`${script} must end with main();`);
+  fs.writeFileSync(harness, source.slice(0, -main.length) +
+    '\nexport { assetReferences, initModuleLexer, BuildError };\n');
+  const guard = await import(pathToFileURL(harness).href);
+  await guard.initModuleLexer;
+  guards.push(guard);
+}
+
+function verdict({ assetReferences, BuildError }, src, file) {
+  try {
+    const out = assetReferences(src, file, true);
+    assetReferences(out, file, false);
+    return { result: 'accept', out };
+  } catch (error) {
+    if (!(error instanceof BuildError)) throw error;
+    return { result: 'reject' };
+  }
+}
+
+const corpus = JSON.parse(fs.readFileSync(corpusFile, 'utf8'));
+let failures = 0;
+for (const { id, file, src, head: expected } of corpus) {
+  // Expand the same deep conditional used by the full build case.
+  const input = id === 'b13m-large' ? src.replace('flag ? "./x" : ', '$&'.repeat(4096)) : src;
+  try {
+    const [old, head] = guards.map((guard) => verdict(guard, input, file));
+    if (head.result === 'accept' && old.result === 'reject') throw new Error('head accepts an input f010bc0 rejects');
+    if (head.result !== expected) throw new Error(`head ${head.result}, expected ${expected}`);
+    if (head.result === 'accept' && head.out !== old.out) throw new Error('accepted output differs');
+    console.log(`ok   - b14 ${id} (f010bc0=${old.result}, head=${head.result})`);
+  } catch (error) {
+    console.error(`FAIL - b14 ${id}: ${error.message}`);
+    failures++;
+  }
+}
+if (failures) process.exitCode = 1;
+else console.log(`ok   - b14z differential corpus: ${corpus.length} inputs, 0 looser than f010bc0`);
+JS_DIFFERENTIAL
+then
+  pass=$((pass + 1))
+else
+  bad "b14 differential corpus failed"
 fi
 
 fresh

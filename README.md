@@ -54,15 +54,16 @@ copy usage, converts generated root-relative references to document-relative pat
 redirect pages and static files. It publishes the complete tree to `dist/` under a lock. The output
 includes `assets/`, `_astro/`, `fonts/`, `favicon.svg`, `robots.txt` and `.nojekyll`.
 
-The build rewrites literal imports such as `import("/x.js")` to relative paths. It parses other
-arguments and rejects results that can start with `/`. The check follows literal prefixes through
-concatenations, array elements and spreads, the last value in a sequence, and property and method
-chains. When a literal left operand or test decides a short-circuit or conditional, only the branch
-that can run counts. A template beginning with `${...}` must have a literal prefix beginning with
-`./`, `../`, or a URL scheme on every possible branch, or the build rejects it as a bare specifier.
-Keep root-relative paths out of values passed through variables, calls, property lookups or call
-arguments. Expressions such as `import(name)` and `import(base + "/x.js")` pass without tracing those
-values. A script with a computed dynamic import fails the build if it cannot be parsed as a module.
+The build rewrites literal imports such as `import("/x.js")` to relative paths. For computed imports,
+it keeps the earlier rule rejecting argument text that starts with a quote followed by `/`. It also
+rejects arguments whose parsed value can start with `/`. Templates that begin with `${...}`, with
+or without extra parentheses, and templates with bare text prefixes fail as bare specifiers. Use
+`./`, `../`, or a URL scheme as the literal prefix. The check does not trace values through variables,
+calls, property lookups, or call arguments. A script with a computed import must parse as a module.
+
+Known over-rejections include slash-led literals used in comparisons or `&&`, templates beginning
+with `${...}`, classic scripts with `<!--` comments, some array spreads and nested `??` expressions,
+and method or property access on a slash-led value.
 
 `node scripts/build.mjs --out DIR` writes to another output directory.
 `node scripts/build.mjs --compare DIR` rebuilds in scratch space and reports every missing, extra or
