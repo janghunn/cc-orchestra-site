@@ -530,7 +530,8 @@ printf '%s\n' 'import(flag ? [...["/preview.js"]] : "./main.js");' > "$R/src/sta
 run 1 "b13o a spread of a root-relative array is rejected" "$runtime_import_error" --out "$W/spread"
 printf '%s\n' 'import(name ?? "/x.js");' > "$R/src/static/module.mjs"
 run 1 "b13p short-circuit fallbacks that can return a root path are rejected" "$runtime_import_error" --out "$W/short-circuit"
-cat > "$R/src/static/module.mjs" <<'JS_IMPORTS'
+printf '\357\273\277' > "$R/src/static/module.mjs"
+cat >> "$R/src/static/module.mjs" <<'JS_IMPORTS'
 /* 한글 😀 */
 class A extends B { async m() { return import(super.isLegacy ? "./legacy.js" : "./modern.js"); } }
 class C { #p = "./x.js"; m() { return import(this.#p); } }
@@ -548,11 +549,18 @@ else
 fi
 printf '%s\n' 'import(`assets/${x}.js`);' > "$R/src/static/module.mjs"
 run 1 "b13s a template that starts with literal text stays a bare specifier check" "bare module specifier" --out "$W/literal-template"
+printf '%s\n' 'const base = ""; import(`${base}/preview.js`);' > "$R/src/static/module.mjs"
+run 1 "b13t a template that starts with an unknown expression stays a bare specifier" "bare module specifier" --out "$W/unknown-template"
+printf '%s\n' 'import(`${isDebug ? "./debug" : "release"}.js`);' > "$R/src/static/module.mjs"
+run 1 "b13u a template whose conditional can start with a bare name stays a bare specifier" "bare module specifier" --out "$W/bare-template-branch"
+printf '%s\n' 'function f() { return import(super.isLegacy ? "./legacy.js" : "./modern.js"); }' > "$R/src/static/module.mjs"
+run 1 "b13v super outside a method fails closed" "cannot analyze dynamic import" --out "$W/invalid-super"
 if [ ! -e "$W/escaped-concat" ] && [ ! -e "$W/escaped-branch" ] && [ ! -e "$W/block-comment" ] &&
    [ ! -e "$W/line-comment" ] && [ ! -e "$W/conditional" ] && [ ! -e "$W/logical" ] &&
    [ ! -e "$W/empty-prefix" ] && [ ! -e "$W/method" ] && [ ! -e "$W/malformed-import" ] &&
    [ ! -e "$W/large-conditional" ] && [ ! -e "$W/concat-method" ] && [ ! -e "$W/spread" ] &&
-   [ ! -e "$W/short-circuit" ] && [ ! -e "$W/literal-template" ]; then
+   [ ! -e "$W/short-circuit" ] && [ ! -e "$W/literal-template" ] && [ ! -e "$W/unknown-template" ] &&
+   [ ! -e "$W/bare-template-branch" ] && [ ! -e "$W/invalid-super" ]; then
   ok "b13k rejected guard cases publish no output"
 else
   bad "b13k rejected guard cases published output"

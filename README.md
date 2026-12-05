@@ -58,10 +58,11 @@ The build rewrites literal imports such as `import("/x.js")` to relative paths. 
 arguments and rejects results that can start with `/`. The check follows literal prefixes through
 concatenations, array elements and spreads, the last value in a sequence, and property and method
 chains. When a literal left operand or test decides a short-circuit or conditional, only the branch
-that can run counts. After this check, a template beginning with `${...}` is treated like a variable.
+that can run counts. A template beginning with `${...}` must have a literal prefix beginning with
+`./`, `../`, or a URL scheme on every possible branch, or the build rejects it as a bare specifier.
 Keep root-relative paths out of values passed through variables, calls, property lookups or call
 arguments. Expressions such as `import(name)` and `import(base + "/x.js")` pass without tracing those
-values. An argument that cannot be parsed fails the build.
+values. A script with a computed dynamic import fails the build if it cannot be parsed as a module.
 
 `node scripts/build.mjs --out DIR` writes to another output directory.
 `node scripts/build.mjs --compare DIR` rebuilds in scratch space and reports every missing, extra or

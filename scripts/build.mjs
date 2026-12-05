@@ -633,6 +633,7 @@ function outputFiles(dir) {
 }
 
 const fixedImportPrefix = { slash: false, empty: false };
+const moduleSpecifierStart = /^(?:\.\.?\/|[a-z][a-z\d+.-]*:)/i;
 
 function concatImportPrefix(parts) {
   const pending = [...parts].reverse();
@@ -670,23 +671,29 @@ function importCondition(node) {
   }
 }
 
+function pushImportBranches(pending, node) {
+  if (node.type === 'ConditionalExpression') {
+    const known = importCondition(node.test);
+    if (!known) pending.push(node.alternate, node.consequent);
+    else pending.push(known.truthy ? node.consequent : node.alternate);
+  } else {
+    const known = importCondition(node.left);
+    if (!known) pending.push(node.right, node.left);
+    else {
+      const useRight = node.operator === '??' ? known.nullish : node.operator === '&&' ? known.truthy : !known.truthy;
+      pending.push(useRight ? node.right : node.left);
+    }
+  }
+}
+
 function eitherImportPrefix(node) {
   const pending = [node];
   let slash = false;
   let empty = false;
   while (pending.length) {
     const part = pending.pop();
-    if (part.type === 'LogicalExpression') {
-      const known = importCondition(part.left);
-      if (!known) pending.push(part.right, part.left);
-      else {
-        const useRight = part.operator === '??' ? known.nullish : part.operator === '&&' ? known.truthy : !known.truthy;
-        pending.push(useRight ? part.right : part.left);
-      }
-    } else if (part.type === 'ConditionalExpression') {
-      const known = importCondition(part.test);
-      if (!known) pending.push(part.alternate, part.consequent);
-      else pending.push(known.truthy ? part.consequent : part.alternate);
+    if (part.type === 'LogicalExpression' || part.type === 'ConditionalExpression') {
+      pushImportBranches(pending, part);
     } else {
       const prefix = importPrefix(part);
       slash ||= prefix.slash;
@@ -739,6 +746,45 @@ function importPrefix(node) {
   }
 }
 
+function relativeStart(node) {
+  const pending = [node];
+  while (pending.length) {
+    const part = pending.pop();
+    switch (part.type) {
+      case 'Literal':
+        if (typeof part.value !== 'string' || !moduleSpecifierStart.test(part.value)) return false;
+        break;
+      case 'TemplateLiteral': {
+        const { cooked } = part.quasis[0].value;
+        if (cooked === '' && part.expressions.length) pending.push(part.expressions[0]);
+        else if (cooked === null || !moduleSpecifierStart.test(cooked)) return false;
+        break;
+      }
+      case 'BinaryExpression':
+        if (part.operator !== '+') return false;
+        pending.push(part.left);
+        break;
+      case 'ConditionalExpression':
+      case 'LogicalExpression':
+        pushImportBranches(pending, part);
+        break;
+      case 'SequenceExpression':
+        pending.push(part.expressions.at(-1));
+        break;
+      case 'AwaitExpression':
+        pending.push(part.argument);
+        break;
+      case 'AssignmentExpression':
+        if (part.operator !== '=') return false;
+        pending.push(part.right);
+        break;
+      default:
+        return false;
+    }
+  }
+  return true;
+}
+
 function dynamicImportSources(text) {
   const sources = new Map();
   let program;
@@ -760,24 +806,11 @@ function dynamicImportSources(text) {
   return sources;
 }
 
-function rootRelativeDynamicImport(source, argument, file, snippet) {
+function rootRelativeDynamicImport(source, file, snippet) {
   try {
     if (source) return importPrefix(source).slash;
-    const { body } = parseAst('(class extends Object { async *_() {\nimport(' + argument + '\n);\n} })');
-    const outer = body.length === 1 ? body[0] : undefined;
-    const cls = outer?.expression;
-    const methods = cls?.body?.body;
-    const method = methods?.length === 1 ? methods[0] : undefined;
-    const statements = method?.value?.body?.body;
-    const statement = statements?.length === 1 ? statements[0] : undefined;
-    const expression = statement?.expression;
-    if (outer?.type === 'ExpressionStatement' && cls?.type === 'ClassExpression' && method?.type === 'MethodDefinition' &&
-        statement?.type === 'ExpressionStatement' && expression?.type === 'ImportExpression' &&
-        expression.source && expression.options === null) {
-      return importPrefix(expression.source).slash;
-    }
   } catch {
-    // Parse and analysis failures use the same diagnostic as an unexpected AST.
+    // Analysis failures use the same diagnostic as a missing parsed argument.
   }
   fail(`${file}: cannot analyze dynamic import: ${snippet}`);
 }
@@ -804,18 +837,23 @@ function assetReferences(source, file, rewrite) {
     });
   const js = (text) => {
     const edits = [];
+    // Rollup's offsets exclude a leading byte-order mark.
+    const astOffset = text.startsWith('\uFEFF') ? 1 : 0;
     let importSources;
     for (const entry of parseModules(text, file)[0]) {
       const value = entry.specifier;
       if (entry.type === 'dynamic' && (value === undefined || entry.glob)) {
-        const argument = text.slice(entry.start, entry.end);
-        const snippet = argument.replace(/^[\s(]+/, '');
+        const snippet = text.slice(entry.start, entry.end).replace(/^[\s(]+/, '');
         importSources ??= dynamicImportSources(text);
         // The import token identifies this call even when its argument contains another import.
-        const source = importSources.get(entry.importStart);
-        const matched = source && source.start >= entry.start && source.end <= entry.end ? source : undefined;
-        if (rootRelativeDynamicImport(matched, argument, file, snippet)) fail(`${file}: root-relative dynamic import built at runtime: ${snippet}`);
-        if (entry.glob && value?.startsWith('*')) continue;
+        const source = importSources.get(entry.importStart - astOffset);
+        const matched = source && source.start >= entry.start - astOffset && source.end <= entry.end - astOffset
+          ? source : undefined;
+        if (rootRelativeDynamicImport(matched, file, snippet)) fail(`${file}: root-relative dynamic import built at runtime: ${snippet}`);
+        if (entry.glob && value?.startsWith('*')) {
+          if (!relativeStart(matched)) fail(`${file}: bare module specifier: ${value}`);
+          continue;
+        }
       }
       if (value === undefined) continue;
       let url = visit(value);
@@ -826,7 +864,7 @@ function assetReferences(source, file, rewrite) {
         const dynamic = entry.type === 'dynamic';
         edits.push([entry.start - (dynamic ? 0 : 1), entry.end + (dynamic ? 0 : 1),
           JSON.stringify(url).replaceAll('<', '\\u003c')]);
-      } else if (!/^(?:\.\.?\/|[a-z][a-z\d+.-]*:)/i.test(url)) {
+      } else if (!moduleSpecifierStart.test(url)) {
         fail(`${file}: bare module specifier: ${value}`);
       }
     }
