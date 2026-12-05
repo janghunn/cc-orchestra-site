@@ -131,7 +131,7 @@
       },
       {
         "label": "PDF from a DOCX",
-        "text": "Only Word converts DOCX to PDF, preserving layout. A Word-free PDF via HWPX can change layout, rendering tables as text lines."
+        "text": "No tool here converts DOCX to PDF without Word; saving as PDF in Word keeps the exact Word layout. The desk can make a Word-free PDF copy through HWPX, but its layout can differ and tables come out as lines of text."
       }
     ],
     "yoursTitle": "Steps that stay with you",

@@ -20,7 +20,7 @@
   "hero": {
     "eyebrow": "For beginners",
     "h1": "What cc-orch is, <em>and when it is worth using.</em>",
-    "lede": "cc-orch splits your request into tasks for Claude Code and Codex CLI. A lead owns each task, Codex writes the code by default, and the other model family checks it. Work and its state live in files, not in your chat.",
+    "lede": "In its default mode, cc-orch runs your request as tasks on Claude Code and Codex CLI. A lead owns each task and Codex writes the code by default; the Claude lead reads the diff, and separate Codex gates verify and review the result. Work and its state live in files, not in your chat.",
     "ctaPrimary": "Start with the basics",
     "ctaSecondary": "Full overview",
     "tocTitle": "On this page"
@@ -38,7 +38,7 @@
       {
         "icon": "gate",
         "title": "Checks you can rely on",
-        "text": "The family that did not write the code normally reads it, and a task normally passes only after every gate for its risk level. If Codex is unavailable, a Claude verifier can stand in and the review is recorded as unavailable."
+        "text": "The model family that did not write the code normally reads it: when Codex writes, the Claude lead reads the diff; when a Claude dev writes, the Codex gates check it. A task normally passes only after every gate for its risk level. If Codex is unavailable, a Claude verifier can stand in for Codex verify, and the task can then pass with Codex review recorded as unavailable."
       },
       {
         "icon": "doc",
@@ -130,7 +130,7 @@
       {
         "label": "Checking",
         "ext": "Self-check by the model. You paste in any other model's review.",
-        "orch": "Usually cross-family reading. From low risk up, PASS needs Codex verify and review (low-risk docs-only/pure-config may waive review). Claude verifier for unavailable Codex verify. Script compares summary with verdict files."
+        "orch": "Normally the family that did not write the code reads it. From low risk up, PASS needs Codex verify and review; a low-risk docs-only or pure-config change may skip review, and a Claude verifier stands in if Codex is unavailable. A script checks the summary against the verdict files."
       },
       {
         "label": "Done",
@@ -150,7 +150,7 @@
       {
         "label": "Safety",
         "ext": "The extension's permission prompts",
-        "orch": "Permission prompts and hook guards. Leads never push to main. You request merges."
+        "orch": "Permission prompts and hook guards. Leads never push to main, and a merge waits for your request."
       },
       {
         "label": "Record",
