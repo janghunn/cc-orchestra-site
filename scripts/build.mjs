@@ -650,15 +650,44 @@ function concatImportPrefix(parts) {
   return { slash, empty: true };
 }
 
+function importCondition(node) {
+  switch (node.type) {
+    case 'Literal':
+      return node.regex ? { truthy: true, nullish: false } : { truthy: Boolean(node.value), nullish: node.value === null };
+    case 'TemplateLiteral': {
+      const { cooked } = node.quasis[0].value;
+      if (node.expressions.length === 0 && cooked !== null) return { truthy: Boolean(cooked), nullish: false };
+      return undefined;
+    }
+    case 'ArrayExpression':
+    case 'ObjectExpression':
+    case 'FunctionExpression':
+    case 'ArrowFunctionExpression':
+    case 'ClassExpression':
+      return { truthy: true, nullish: false };
+    default:
+      return undefined;
+  }
+}
+
 function eitherImportPrefix(node) {
   const pending = [node];
   let slash = false;
   let empty = false;
   while (pending.length) {
     const part = pending.pop();
-    if (part.type === 'LogicalExpression') pending.push(part.right, part.left);
-    else if (part.type === 'ConditionalExpression') pending.push(part.alternate, part.consequent);
-    else {
+    if (part.type === 'LogicalExpression') {
+      const known = importCondition(part.left);
+      if (!known) pending.push(part.right, part.left);
+      else {
+        const useRight = part.operator === '??' ? known.nullish : part.operator === '&&' ? known.truthy : !known.truthy;
+        pending.push(useRight ? part.right : part.left);
+      }
+    } else if (part.type === 'ConditionalExpression') {
+      const known = importCondition(part.test);
+      if (!known) pending.push(part.alternate, part.consequent);
+      else pending.push(known.truthy ? part.consequent : part.alternate);
+    } else {
       const prefix = importPrefix(part);
       slash ||= prefix.slash;
       empty ||= prefix.empty;
@@ -692,7 +721,8 @@ function importPrefix(node) {
     case 'AssignmentExpression':
       return ['=', '||=', '&&=', '??='].includes(node.operator) ? importPrefix(node.right) : fixedImportPrefix;
     case 'ArrayExpression':
-      return { slash: node.elements.some((element) => element && element.type !== 'SpreadElement' && importPrefix(element).slash),
+      return { slash: node.elements.some((element) => element &&
+          importPrefix(element.type === 'SpreadElement' ? element.argument : element).slash),
         empty: true };
     case 'MemberExpression':
     case 'CallExpression':
@@ -702,23 +732,46 @@ function importPrefix(node) {
       while (['MemberExpression', 'CallExpression', 'TaggedTemplateExpression', 'ChainExpression'].includes(root.type)) {
         root = root.object ?? root.callee ?? root.tag ?? root.expression;
       }
-      return ['Literal', 'TemplateLiteral', 'ArrayExpression'].includes(root.type) && importPrefix(root).slash
-        ? { slash: true, empty: true } : fixedImportPrefix;
+      return importPrefix(root).slash ? { slash: true, empty: true } : fixedImportPrefix;
     }
     default:
       return fixedImportPrefix;
   }
 }
 
-function rootRelativeDynamicImport(argument, file, snippet) {
+function dynamicImportSources(text) {
+  const sources = new Map();
+  let program;
   try {
-    const { body } = parseAst('(async function* () {\nimport(' + argument + '\n);\n})');
+    program = parseAst(text);
+  } catch {
+    return sources;
+  }
+  const pending = [program];
+  while (pending.length) {
+    const node = pending.pop();
+    if (node.type === 'ImportExpression') sources.set(node.start, node.source);
+    for (const value of Object.values(node)) {
+      if (Array.isArray(value)) {
+        for (const child of value) if (child?.type) pending.push(child);
+      } else if (value?.type) pending.push(value);
+    }
+  }
+  return sources;
+}
+
+function rootRelativeDynamicImport(source, argument, file, snippet) {
+  try {
+    if (source) return importPrefix(source).slash;
+    const { body } = parseAst('(class extends Object { async *_() {\nimport(' + argument + '\n);\n} })');
     const outer = body.length === 1 ? body[0] : undefined;
-    const fn = outer?.expression;
-    const statements = fn?.body?.body;
+    const cls = outer?.expression;
+    const methods = cls?.body?.body;
+    const method = methods?.length === 1 ? methods[0] : undefined;
+    const statements = method?.value?.body?.body;
     const statement = statements?.length === 1 ? statements[0] : undefined;
     const expression = statement?.expression;
-    if (outer?.type === 'ExpressionStatement' && fn?.type === 'FunctionExpression' &&
+    if (outer?.type === 'ExpressionStatement' && cls?.type === 'ClassExpression' && method?.type === 'MethodDefinition' &&
         statement?.type === 'ExpressionStatement' && expression?.type === 'ImportExpression' &&
         expression.source && expression.options === null) {
       return importPrefix(expression.source).slash;
@@ -751,12 +804,18 @@ function assetReferences(source, file, rewrite) {
     });
   const js = (text) => {
     const edits = [];
+    let importSources;
     for (const entry of parseModules(text, file)[0]) {
       const value = entry.specifier;
       if (entry.type === 'dynamic' && (value === undefined || entry.glob)) {
         const argument = text.slice(entry.start, entry.end);
         const snippet = argument.replace(/^[\s(]+/, '');
-        if (rootRelativeDynamicImport(argument, file, snippet)) fail(`${file}: root-relative dynamic import built at runtime: ${snippet}`);
+        importSources ??= dynamicImportSources(text);
+        // The import token identifies this call even when its argument contains another import.
+        const source = importSources.get(entry.importStart);
+        const matched = source && source.start >= entry.start && source.end <= entry.end ? source : undefined;
+        if (rootRelativeDynamicImport(matched, argument, file, snippet)) fail(`${file}: root-relative dynamic import built at runtime: ${snippet}`);
+        if (entry.glob && value?.startsWith('*')) continue;
       }
       if (value === undefined) continue;
       let url = visit(value);

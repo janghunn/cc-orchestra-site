@@ -77,12 +77,12 @@ class Element:
         return self.tag in ("script", "style", "template", "symbol") or "hidden" in self.attrs
 
     def walk(self, visible=False, omit=()):
-        # Template content is inert, as with querySelector. Hidden nodes still participate in unrestricted walks.
-        if self.tag == "template":
-            return
         if id(self) in omit or (visible and self.excluded()):
             return
         yield self
+        # The template element is in the document tree. Its content is inert.
+        if self.tag == "template":
+            return
         for child in self.children:
             if isinstance(child, Element):
                 yield from child.walk(visible, omit)

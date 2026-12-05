@@ -524,10 +524,35 @@ printf '%s\n' 'import(name +);' > "$R/src/static/module.mjs"
 run 1 "b13l a malformed import argument is rejected" 'module.mjs: cannot analyze dynamic import: name +' --out "$W/malformed-import"
 node -e 'console.log("import(" + "flag ? \"./x\" : ".repeat(4096) + "\"/x\");");' > "$R/src/static/module.mjs"
 run 1 "b13m a large conditional is rejected with an import diagnostic" "$runtime_import_error" --out "$W/large-conditional"
+printf '%s\n' 'import(("/assets/" + "widget").concat(".js"));' > "$R/src/static/module.mjs"
+run 1 "b13n a method call on a concatenation that starts with a root path is rejected" "$runtime_import_error" --out "$W/concat-method"
+printf '%s\n' 'import(flag ? [...["/preview.js"]] : "./main.js");' > "$R/src/static/module.mjs"
+run 1 "b13o a spread of a root-relative array is rejected" "$runtime_import_error" --out "$W/spread"
+printf '%s\n' 'import(name ?? "/x.js");' > "$R/src/static/module.mjs"
+run 1 "b13p short-circuit fallbacks that can return a root path are rejected" "$runtime_import_error" --out "$W/short-circuit"
+cat > "$R/src/static/module.mjs" <<'JS_IMPORTS'
+/* 한글 😀 */
+class A extends B { async m() { return import(super.isLegacy ? "./legacy.js" : "./modern.js"); } }
+class C { #p = "./x.js"; m() { return import(this.#p); } }
+import("./local.js" ?? "/fallback.js");
+import("./a.js" || "/b.js");
+import("" && "/c.js");
+import(true ? "./d.js" : "/e.js");
+import(`${flag ? "./debug" : "./release"}.js`);
+JS_IMPORTS
+run 0 "b13q context-dependent, short-circuited and leading-expression template imports build" "build: OK" --out "$W/context-imports"
+if cmp -s "$R/src/static/module.mjs" "$W/context-imports/module.mjs"; then
+  ok "b13r those accepted imports are preserved byte for byte"
+else
+  bad "b13r those accepted imports are preserved byte for byte"
+fi
+printf '%s\n' 'import(`assets/${x}.js`);' > "$R/src/static/module.mjs"
+run 1 "b13s a template that starts with literal text stays a bare specifier check" "bare module specifier" --out "$W/literal-template"
 if [ ! -e "$W/escaped-concat" ] && [ ! -e "$W/escaped-branch" ] && [ ! -e "$W/block-comment" ] &&
    [ ! -e "$W/line-comment" ] && [ ! -e "$W/conditional" ] && [ ! -e "$W/logical" ] &&
    [ ! -e "$W/empty-prefix" ] && [ ! -e "$W/method" ] && [ ! -e "$W/malformed-import" ] &&
-   [ ! -e "$W/large-conditional" ]; then
+   [ ! -e "$W/large-conditional" ] && [ ! -e "$W/concat-method" ] && [ ! -e "$W/spread" ] &&
+   [ ! -e "$W/short-circuit" ] && [ ! -e "$W/literal-template" ]; then
   ok "b13k rejected guard cases publish no output"
 else
   bad "b13k rejected guard cases published output"
