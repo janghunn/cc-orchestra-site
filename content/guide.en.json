@@ -38,7 +38,7 @@
       {
         "icon": "gate",
         "title": "Checks you can rely on",
-        "text": "The model family that did not write the code normally reads it: when Codex writes, the Claude lead reads the diff; when a Claude dev writes, the Codex gates check it. A task normally passes only after every gate for its risk level has passed. If Codex is unavailable, a Claude verifier can stand in for Codex verify, and the task can then pass with Codex review recorded as unavailable."
+        "text": "The model family that did not write the code normally reads it: when Codex writes, the Claude lead reads the diff; when a Claude dev writes, the Codex gates check it. A task normally passes only after every gate for its risk level has passed. If Codex is unavailable, a Claude verifier can stand in for Codex verify, and the task can then pass with Codex review recorded in the report as unavailable."
       },
       {
         "icon": "doc",
@@ -130,7 +130,7 @@
       {
         "label": "Checking",
         "ext": "Self-check by the model. You paste in any other model's review.",
-        "orch": "Normally the family that did not write the code reads it. From low risk up, PASS needs Codex verify and review; a low-risk docs-only or pure-config change may skip review, and if Codex is unavailable a Claude verifier stands in for Codex verify. A script checks the summary against the verdict files."
+        "orch": "Normally the family that did not write the code reads it. From low risk up, PASS needs Codex verify and review; a low-risk docs-only or pure-config change may skip review. If Codex is unavailable, a Claude verifier stands in for Codex verify and the report records Codex review as unavailable. A script checks the summary against the verdict files."
       },
       {
         "label": "Done",

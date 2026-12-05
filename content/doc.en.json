@@ -138,7 +138,7 @@
     "yours": [
       "Saving DOCX as PDF in Word and exporting PDFs or pictures from PowerPoint.",
       "Closing the Word or PowerPoint window after live work.",
-      "Turn text rows into a table in Hangul. This version has no reliable way to add tables to HWPX.",
+      "Turning text rows into a real table in Hangul. This version has no reliable way to add a table to an HWPX, so table rows arrive as lines of text.",
       "Checking live Word or PowerPoint work by hand with the included checklist."
     ]
   },

@@ -38,7 +38,7 @@
       {
         "icon": "gate",
         "title": "믿고 맡길 수 있는 검증",
-        "text": "코드는 보통 쓰지 않은 쪽 모델 계열이 읽습니다. Codex가 쓰면 Claude lead가 diff를 읽고 Claude dev가 쓰면 Codex gate가 확인합니다. 작업은 보통 위험도별 gate를 모두 통과해야 PASS가 됩니다. Codex를 쓸 수 없으면 Claude verifier가 Codex verify를 대신할 수 있고 이때는 Codex review가 unavailable로 기록된 채로도 PASS가 될 수 있습니다."
+        "text": "코드는 보통 쓰지 않은 쪽 모델 계열이 읽습니다. Codex가 쓰면 Claude lead가 diff를 읽고 Claude dev가 쓰면 Codex gate가 확인합니다. 작업은 보통 위험도별 gate를 모두 통과해야 PASS가 됩니다. Codex를 쓸 수 없으면 Claude verifier가 Codex verify를 대신할 수 있고 이때는 Codex review가 보고에 unavailable로 기록된 채로도 PASS가 될 수 있습니다."
       },
       {
         "icon": "doc",
@@ -130,7 +130,7 @@
       {
         "label": "검증",
         "ext": "모델이 자기 결과를 스스로 확인합니다. 다른 모델의 review는 사람이 직접 붙여 넣습니다",
-        "orch": "보통은 코드를 쓰지 않은 쪽 계열이 코드를 읽습니다. low 이상은 Codex verify와 review를 통과해야 PASS입니다. low 위험도의 문서·설정 전용 변경은 review를 생략할 수 있고 Codex를 쓸 수 없으면 Claude verifier가 Codex verify를 대신합니다. 스크립트가 요약을 판정 파일과 대조합니다"
+        "orch": "보통은 코드를 쓰지 않은 쪽 계열이 코드를 읽습니다. low 이상은 Codex verify와 review를 통과해야 PASS입니다. low 위험도의 문서·설정 전용 변경은 review를 생략할 수 있습니다. Codex를 쓸 수 없으면 Claude verifier가 Codex verify를 대신하고 Codex review는 보고에 unavailable로 기록됩니다. 스크립트가 요약을 판정 파일과 대조합니다"
       },
       {
         "label": "완료",
