@@ -10,6 +10,7 @@ const { t, a, cap, v, items, urls } = copy
 ---
 <PageShell {copy} toc={["why", "roles", "files", "compare", "choose"]}>
   <GuideSprite />
+<div class="gd">
   <!-- 1. hero, with an "On this page" list (the top-bar links are hidden on phones) -->
   <section class="hero" id="hero" aria-labelledby="hero-title">
     <div class="hero-grid">
@@ -106,11 +107,11 @@ const { t, a, cap, v, items, urls } = copy
         <p class="sub"><Fragment set:html={t('compare.p')} /></p>
       </div>
       <ScrollRegion label={a('compare.tableCaption')}>
-        <table class="tbl" id="tbl-compare">
+        <table class="tbl tbl-stack" id="tbl-compare">
           <caption><Fragment set:html={cap('compare.tableCaption')} /></caption>
           <thead><tr>{items('compare.cols').map((itemPath, index) => <Fragment><th scope="col"><Fragment set:html={t(itemPath)} /></th></Fragment>)}</tr></thead>
           <tbody>
-            {items('compare.rows').map((itemPath, index) => <Fragment><tr><th scope="row"><Fragment set:html={t(itemPath + '.label')} /></th><td><Fragment set:html={t(itemPath + '.ext')} /></td><td><Fragment set:html={t(itemPath + '.orch')} /></td></tr>
+            {items('compare.rows').map((itemPath, index) => <Fragment><tr><th scope="row"><Fragment set:html={t(itemPath + '.label')} /></th><td data-label={a('compare.cols.1')}><Fragment set:html={t(itemPath + '.ext')} /></td><td data-label={a('compare.cols.2')}><Fragment set:html={t(itemPath + '.orch')} /></td></tr>
             </Fragment>)}
           </tbody>
         </table>

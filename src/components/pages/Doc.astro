@@ -10,6 +10,7 @@ const { t, a, cap, v, items, urls } = copy
 ---
 <PageShell {copy} toc={["desk", "copies", "guard", "formats", "editions"]}>
   <DocSprite />
+<div class="gd">
   <!-- 1. hero, with an "On this page" list (the top-bar links are hidden on phones) -->
   <section class="hero" id="hero" aria-labelledby="hero-title">
     <div class="hero-grid">
@@ -91,7 +92,7 @@ const { t, a, cap, v, items, urls } = copy
       <h3 class="gd-sub-title"><Fragment set:html={t('guard.limitsTitle')} /></h3>
       <p class="gd-sub-p"><Fragment set:html={t('guard.limitsP')} /></p>
       <ul class="wf-tips gd-tips">
-        {items('guard.limits').map((itemPath, index) => <Fragment><li class="rv" style={'--i:' + index}><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span><Fragment set:html={t(itemPath)} /></span></li>
+        {items('guard.limits').map((itemPath, index) => <Fragment><li class="rv" style={'--i:' + index}><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg><span><Fragment set:html={t(itemPath)} /></span></li>
         </Fragment>)}
       </ul>
     </div>

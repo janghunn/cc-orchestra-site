@@ -13,14 +13,14 @@
   "hero": {
     "eyebrow": "One project, two editions",
     "h1": "One harness for code, <em>one desk for documents.</em>",
-    "lede": "cc-orchestra comes in two editions, each named after its command. <strong>cc-orch</strong> splits a coding request into tasks and connects Claude Code and Codex CLI across planning, implementation and verification, on a Linux server. <strong>cc-doc</strong> opens one Claude Code session for document work on Windows 11, where a single desk agent works on copies.",
+    "lede": "On a Linux server, <strong>cc-orch</strong> splits coding work into tasks across Claude Code and Codex CLI. On Windows 11, <strong>cc-doc</strong> opens one Claude Code session for one desk agent working on copies.",
     "ctaOrch": "cc-orch for code and research",
     "ctaDoc": "cc-doc for documents"
   },
   "editions": {
     "kicker": "Editions",
     "h2": "Which edition fits your work",
-    "p": "Each edition has its own platform, its own way of working and its own pages on this site.",
+    "p": "Each edition takes its command's name and has dedicated pages.",
     "fitsTitle": "A good fit when",
     "pagesTitle": "Pages",
     "cards": [
@@ -28,20 +28,20 @@
         "name": "cc-orch",
         "tag": "Linux server",
         "title": "For coding and research work",
-        "text": "An orchestrator splits your request into tasks and a lead owns each one. In the default mode, Codex writes the code, the Claude lead reads the real diff, and separate Codex gates verify and review the result.",
+        "text": "The orchestrator splits requests into tasks, each owned by a lead. By default, Codex writes code, the Claude lead reads the real diff, and separate Codex gates verify and review.",
         "fits": [
-          "You work on code or run research projects on a Linux server.",
-          "You run several tasks at once, need checks you can rely on, or work on something that spans weeks."
+          "You code or run research projects.",
+          "You run tasks in parallel, need reliable checks, or work on projects that span weeks."
         ],
         "pages": [
           {
             "text": "Architecture, routing, gates and helpers."
           },
           {
-            "text": "One researcher's paper workflow, run as tasks."
+            "text": "One researcher's paper workflow in tasks."
           },
           {
-            "text": "What it is and when it is worth using."
+            "text": "What it does and when to use it."
           }
         ],
         "cta": "Open cc-orch"
@@ -50,14 +50,14 @@
         "name": "cc-doc",
         "tag": "Windows 11",
         "title": "For document work",
-        "text": "One Claude Code session with a single desk agent for Hangul, Word and PowerPoint documents. It works on copies in a work folder made for that session and returns results under a name that is not yet in use. A write guard checks the paths that Claude Code's file-writing tools and tool-server calls name and refuses those outside that folder, within documented limits.",
+        "text": "A single desk agent in one Claude Code session edits Hangul, Word and PowerPoint copies in a work folder made for that session and delivers under unused names. A write guard refuses Claude Code file-writing and tool-server calls that name paths outside that folder, within documented limits.",
         "fits": [
-          "You write Hangul, Word or PowerPoint documents on Windows 11.",
-          "You want your originals left where they are while the work happens on copies."
+          "You write Hangul, Word or PowerPoint documents.",
+          "You want to work on copies and leave originals in place."
         ],
         "pages": [
           {
-            "text": "The desk, copies, the write guard and document types."
+            "text": "The desk, copies, write guard and document types."
           }
         ],
         "cta": "Open cc-doc"
@@ -81,7 +81,7 @@
       },
       {
         "label": "Work",
-        "orch": "Coding requests, split into tasks and taken through planning, implementation and verification. Research projects run their experiments and manuscript work as such tasks.",
+        "orch": "Planning, implementation and verification for tasks from coding requests, research experiments and manuscripts",
         "doc": "Document work on Hangul, Word and PowerPoint files"
       },
       {
@@ -92,17 +92,17 @@
       {
         "label": "Models",
         "orch": "Two model families: Claude Code and Codex CLI",
-        "doc": "Claude: the launcher starts one Claude Code session, and the desk is told to use no other provider"
+        "doc": "Claude: one Claude Code session, and the desk is told to use no other provider"
       },
       {
         "label": "How your files are protected",
-        "orch": "Each task has its own git branch, and the lead never commits to your branches",
+        "orch": "One git branch per task, with no lead commits to your branches",
         "doc": "Work on copies, a write guard with documented limits, and delivery that never overwrites"
       },
       {
         "label": "Checks before it reports",
         "orch": "Gates set by the task's risk level",
-        "doc": "The desk is told to check its own draft and to name what it did not check"
+        "doc": "The desk is told to check its own draft and name what it did not check"
       }
     ]
   },
@@ -179,7 +179,6 @@
     ],
     "editions.cards.0.fits.0": [
       "C02",
-      "C37",
       "W01"
     ],
     "editions.cards.0.fits.1": [
@@ -213,7 +212,6 @@
       "D11"
     ],
     "editions.cards.1.fits.0": [
-      "D01",
       "D10",
       "D11"
     ],

@@ -82,11 +82,11 @@ const { t, a, cap, items, urls } = copy
         <h2 id="compare-title"><Fragment set:html={t('compare.h2')} /></h2>
       </div>
       <ScrollRegion label={a('compare.tableCaption')}>
-        <table class="tbl" id="tbl-editions">
+        <table class="tbl tbl-stack" id="tbl-editions">
           <caption><Fragment set:html={cap('compare.tableCaption')} /></caption>
           <thead><tr>{items('compare.cols').map((itemPath, index) => <Fragment><th scope="col"><Fragment set:html={t(itemPath)} /></th></Fragment>)}</tr></thead>
           <tbody>
-            {items('compare.rows').map((itemPath, index) => <Fragment><tr><th scope="row"><Fragment set:html={t(itemPath + '.label')} /></th><td><Fragment set:html={t(itemPath + '.orch')} /></td><td><Fragment set:html={t(itemPath + '.doc')} /></td></tr>
+            {items('compare.rows').map((itemPath, index) => <Fragment><tr><th scope="row"><Fragment set:html={t(itemPath + '.label')} /></th><td data-label={a('compare.cols.1')}><Fragment set:html={t(itemPath + '.orch')} /></td><td data-label={a('compare.cols.2')}><Fragment set:html={t(itemPath + '.doc')} /></td></tr>
             </Fragment>)}
           </tbody>
         </table>

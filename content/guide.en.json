@@ -20,7 +20,7 @@
   "hero": {
     "eyebrow": "For beginners",
     "h1": "What cc-orch is, <em>and when it is worth using.</em>",
-    "lede": "In its default mode, cc-orch runs on Claude Code and Codex CLI. An orchestrator agent talks to you and splits the request into tasks, a lead agent owns each task, Codex writes the code by default, the Claude lead reads the real diff, and separate Codex gates verify and review the result. Leads and the agents below them work from files rather than from your conversation, and the state of the work is kept in files.",
+    "lede": "In its default mode, cc-orch runs on Claude Code and Codex CLI. The orchestrator talks to you and splits the request into tasks, and a lead owns each one. Codex writes the code by default, the Claude lead reads the real diff, and Codex gates verify and review. Agents work from files, not from your conversation, and the work's state is kept in files.",
     "ctaPrimary": "Start with the basics",
     "ctaSecondary": "Full overview",
     "tocTitle": "On this page"
@@ -28,58 +28,58 @@
   "why": {
     "kicker": "Do I need it?",
     "h2": "Often, Claude Code on its own is the better choice",
-    "p": "For a quick question, a fix to one or two files or exploratory work, a single Claude Code session is faster and cheaper. cc-orch's extra procedure pays off when you run several tasks at once, need checks you can rely on, or work on something that spans weeks.",
+    "p": "One Claude Code session is faster and cheaper for quick questions, one- or two-file fixes, or exploration. cc-orch helps with parallel tasks, reliable checks, or weeks-long work.",
     "cards": [
       {
         "icon": "sessions",
         "title": "Several tasks at once",
-        "text": "Four named lead slots, alpha to delta, can each run a task at the same time. You address a task by its slot, for example “tell lead-bravo to …”."
+        "text": "Four named lead slots, alpha to delta, can each run a task at the same time. You address a task by its slot, as in “tell lead-bravo to …”."
       },
       {
         "icon": "gate",
         "title": "Checks you can rely on",
-        "text": "A model that reviews its own code shares its own blind spots, so the code is normally read by the model family that did not write it: when Codex writes, the Claude lead reads the diff; when a Claude dev writes, the Codex gates check it. Normally a task passes only after every gate for its risk level has passed. If Codex is unavailable, a Claude verifier can stand in for the Codex verify gate, and a task can then pass with the Codex review recorded in the report as unavailable."
+        "text": "The model family that did not write the code normally reads it. A task normally passes only after every gate for its risk level. If Codex is unavailable, a Claude verifier can stand in for Codex verify, and the task can pass with the review recorded as unavailable."
       },
       {
         "icon": "doc",
         "title": "Work that spans weeks",
-        "text": "The task registry, your standing instructions and each task's brief and summary are files, so the work carries on after a long chat is compacted."
+        "text": "The task registry, standing instructions, briefs and summaries stay in files so work continues after chat compaction."
       },
       {
         "icon": "sync",
         "title": "Two usage pools",
-        "text": "Implementation runs on Codex while planning and management run on Claude, so one provider's weekly limit is less likely to cap the work."
+        "text": "Codex implements while Claude plans and manages, so one provider's weekly limit is less likely to cap the work."
       }
     ]
   },
   "roles": {
     "kicker": "Roles",
     "h2": "An agent's role comes from the prompt it starts with",
-    "p": "Agents do not work out their roles. Each agent type has its own role prompt, and the launcher or the agent above it starts the agent with that prompt.",
+    "p": "The launcher or parent agent starts each agent with its role prompt.",
     "steps": [
       {
         "title": "Orchestrator (Tier 1)",
-        "text": "The launcher starts Claude Code with the orchestrator as its agent, so the orchestrator prompt is in place from the first turn. Its edit tools are removed and its prompt rules out product code: it scopes work and writes briefs, and leaves the code to the leads."
+        "text": "The launcher starts Claude Code with the orchestrator prompt. Its edit tools are removed, and the prompt bars product code. The orchestrator scopes tasks and writes briefs."
       },
       {
         "title": "Lead (Tier 2)",
-        "text": "The orchestrator sets each task's risk level, and a routing command returns the matching lead type, such as route-lead-alpha-normal. The lead's prompt is short: its slot and profile, and the paths to the brief, the repository and the task directory. The detail is in the brief file."
+        "text": "The orchestrator sets the risk level, and a routing command returns the lead type, such as route-lead-alpha-normal. The lead's short prompt names its slot, profile and the paths to the brief, repository and task directory; the detail is in the brief."
       },
       {
         "title": "Implementation (Tier 3)",
-        "text": "The lead writes the plan and hands each unit to Codex. A Claude dev takes a unit only for a recorded exception, such as GPU work that the Codex sandbox cannot reach."
+        "text": "The lead plans and assigns each unit to Codex. A Claude dev takes over only for recorded exceptions, such as GPU work outside the Codex sandbox."
       },
       {
         "title": "Verification (Tier 4)",
-        "text": "The lead runs Codex's executable verification and its review. Critical tasks add a Claude verifier that re-checks from the plan and the repository, without the task's conversation."
+        "text": "The lead runs Codex's verification commands and review. For critical tasks, a Claude verifier re-checks from the plan and repository without the task's conversation."
       }
     ],
-    "hooks": "Hooks add context and checks automatically: a short routing note on the messages you send, the saved task state again after a compaction, guards that run before Bash commands, and a summary check when a lead finishes."
+    "hooks": "Hooks add routing notes to your messages and restore task state after compaction. They run Bash guards before commands and check the summary when a lead finishes."
   },
   "files": {
     "kicker": "Files",
     "h2": "Rules and state live in files, not in the chat",
-    "p": "A lead starts from a brief written so that an agent with no conversation context can begin work. Your later instructions reach a lead as messages the orchestrator forwards or as amendments to the brief, and standing rules go into DIRECTIVES.md and skill files.",
+    "p": "Leads start from briefs that need no chat context. The orchestrator forwards later instructions or amends the brief. Standing rules go in DIRECTIVES.md and skill files.",
     "cards": [
       {
         "icon": "pen",
@@ -89,32 +89,32 @@
       {
         "icon": "review",
         "title": "Skills",
-        "text": "Skills are reusable instruction files for recurring work such as dispatch, acceptance criteria and verification. Every agent that reads one gets the same wording, not a retelling."
+        "text": "Reusable instruction files for recurring work such as dispatch, acceptance criteria and verification. Every agent that reads one gets the same wording, not a retelling."
       },
       {
         "icon": "branch",
         "title": "Task files",
-        "text": "Each task has its own directory and git branch, holding the brief, the plan, the review, the gate verdicts and the summary."
+        "text": "Each task gets a git branch and a directory for its brief, plan, review, gate verdicts and summary."
       },
       {
         "icon": "sync",
         "title": "After a compaction",
-        "text": "A long orchestrator session does fill its context and get compacted. A hook then re-injects the registry, the slot board and the standing instructions, and the orchestrator re-reads the registry before relaying a message."
+        "text": "After the chat is compacted, a hook restores the task registry, slot board and standing instructions. The orchestrator re-reads the registry before relaying messages."
       }
     ],
     "biasTitle": "Keeping the orchestrator honest",
     "biasP": "The orchestrator reads each lead's summary, not its diff, so it could trust a lead too easily. These rules work against that.",
     "bias": [
       "The orchestrator writes what to do and how to check it. The design belongs to the lead.",
-      "Before designing, the lead checks the brief against the real code and reports it as clean, amended or defective.",
-      "A PASS needs every gate result for the task's risk level, and a checker compares the summary's gate claims with the verdict files on disk.",
-      "When the round cap is reached (two rounds for a normal task), the task stops and you decide. A result you accept is recorded as accepted with exceptions, not as a PASS."
+      "Before design, the lead checks the brief against the code and reports clean, amended or defective.",
+      "PASS needs every risk-level gate result. A script checks the summary against verdict files on disk.",
+      "At the round cap (two rounds for a normal task), the task stops and you decide. A result you accept is recorded as accepted with exceptions, not as a PASS."
     ]
   },
   "compare": {
     "kicker": "Compared",
     "h2": "cc-orch and the editor extensions on their own",
-    "p": "The comparison here is with the Claude Code and Codex extensions installed in an editor and no harness files of your own: no CLAUDE.md, AGENTS.md, skills or hooks. How the work is done is then mostly settled in the chat, one request at a time.",
+    "p": "With Claude Code and Codex editor extensions alone, there are no CLAUDE.md, AGENTS.md, skills or hooks. You usually settle the process in chat for each request.",
     "tableCaption": "Table 1. The editor extensions alone compared with cc-orch.",
     "cols": [
       "Aspect",
@@ -129,18 +129,18 @@
       },
       {
         "label": "Checking",
-        "ext": "The model checks its own result; a review by another model is pasted in by hand",
-        "orch": "Normally the family that did not write the code reads it. From low risk up, PASS needs the Codex verify and review gates (a low-risk docs-only or pure-config change may skip the review, and a Claude verifier stands in if Codex is unavailable); a script checks the summary against the verdict files"
+        "ext": "Self-check by the model. You paste in any other model's review.",
+        "orch": "Usually cross-family reading. From low risk up, PASS needs Codex verify and review (low-risk docs-only/pure-config may waive review). Claude verifier for unavailable Codex verify. Script compares summary with verdict files."
       },
       {
         "label": "Done",
         "ext": "Done when the model says so",
-        "orch": "Done when acceptance checks that reduce to commands, and the gates, have passed; after the round cap it stops and asks you"
+        "orch": "Command-based acceptance checks and gates must pass. At the round cap, you decide."
       },
       {
         "label": "Parallel work",
         "ext": "Several windows, with file conflicts managed by you",
-        "orch": "Up to four leads at once, with tasks split so that no two leads get the same files"
+        "orch": "Up to four leads at once, each with separate files"
       },
       {
         "label": "Model choice",
@@ -150,7 +150,7 @@
       {
         "label": "Safety",
         "ext": "The extension's permission prompts",
-        "orch": "Permission prompts plus hook guards; a lead never pushes to main, and a merge waits for your request"
+        "orch": "Permission prompts and hook guards. Leads never push to main. You request merges."
       },
       {
         "label": "Record",
@@ -160,37 +160,37 @@
     ],
     "betterTitle": "Where the extensions alone are better",
     "better": [
-      "Speed: a question or a one-file fix ends within one session, while the same work through cc-orch goes through investigation, design, implementation and gates.",
+      "Speed: a question or a one-file fix ends in one session; through cc-orch it goes through investigation, design, implementation and gates.",
       "Cost: one agent runs, and no gate rounds repeat.",
-      "Control: you watch the diff in the editor and change direction at once. In cc-orch your instructions reach the code through a lead.",
-      "No new concepts: slots, risk levels, gates and round caps stay out of your way."
+      "Control: you watch the diff in the editor and steer at once. In cc-orch your instructions reach the code through a lead.",
+      "No new concepts: no slots, risk levels, gates or round caps to learn."
     ],
     "issuesTitle": "Problems that come up with the extensions alone",
     "issues": [
       "The same model writes and checks, so “tests pass” is easy to take on trust.",
-      "The reasons behind a change live only in the chat and are hard to find weeks later.",
-      "An edit to a file nobody asked about is caught only by your own eyes."
+      "Reasons stay in chat and are hard to find weeks later.",
+      "You have to spot edits to unrequested files yourself."
     ],
-    "closing": "With the extensions alone, you are the manager and the checker. cc-orch moves much of that work into written rules, cross-family reading of the code and scripted checks, and charges for it in time, tokens and procedure."
+    "closing": "With extensions alone, you manage and check. cc-orch shifts much of that work to written rules, cross-family code reading and scripted checks, at a cost in time, tokens and procedure."
   },
   "costs": {
     "kicker": "Trade-offs",
     "h2": "What you gain and what it costs",
     "prosTitle": "Gains",
     "pros": [
-      "Code is normally read by the model family that did not write it, which reduces shared blind spots. It does not guarantee that the errors are independent.",
+      "Another model family usually reads the code, reducing shared blind spots. Errors can still be correlated.",
       "Decisions and their reasons are kept in files that you can trace weeks later.",
       "Several tasks run in parallel, and you reach each one by name.",
-      "The risk level sets the weight: a light path for small changes, stronger models and more gates for critical work."
+      "Risk sets the path. Small changes take a lighter path. Critical tasks get stronger models and more gates."
     ],
     "consTitle": "Costs",
     "cons": [
       "Time and tokens: several agents and repeated gate rounds. Even a small feature goes through investigation, design, implementation and verification.",
       "Procedure: even a one-line change goes through a lead. The lightest path, trivial, skips the gate run but not the lead.",
-      "Strict gates: a task that does not pass its gates within the round cap stops as BLOCKED, and closing it takes your decision.",
+      "Strict gates: a task that misses its gates within the round cap stops as BLOCKED, and closing it takes your decision.",
       "A learning curve: reports use slots, risk levels, gates and round caps.",
       "Platform: the default mode needs Linux, bash, Python 3, Git, tmux, and Claude Code and Codex CLI signed in.",
-      "Upkeep: the harness is software too, and keeping it working is work of its own."
+      "Upkeep: the harness is software too, and it needs maintenance."
     ]
   },
   "choose": {
@@ -256,7 +256,6 @@
       "G01"
     ],
     "why.cards.1.text": [
-      "C07",
       "C13",
       "C22",
       "C43",
