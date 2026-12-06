@@ -108,7 +108,7 @@ node kit/vendor.mjs update --studio "$STUDIO_REPO" --commit "$STUDIO_COMMIT"
 node kit/vendor.mjs check --studio "$STUDIO_REPO"
 ```
 
-To recover an interrupted update, rerun the same command. A retry at a different commit stops and
+To finish an interrupted update, rerun the same command. A retry at a different commit stops and
 names the path if it finds a file named like its temporary files that it cannot verify against
 that commit, or a conflicting file from an interrupted first update. Finish the interrupted update
 at its original commit before updating again. The vendor check names every unlisted kit file,
