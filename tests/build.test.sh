@@ -484,11 +484,11 @@ else
   bad "b7s expected one full backup at the retired path"
 fi
 run 0 "b7t the next build succeeds with a partly removed retired backup" "build: OK" --out "$out"
-if grep -qF -- "build: note: ${retired[0]} is left over from an interrupted cleanup; delete it yourself" "$W/out" &&
+if ! grep -q '^build: note:' "$W/out" &&
    [ ! -e "$previous" ] && diff -qr "$W/retired-before" "${retired[0]}" && diff -qr "$W/before" "$out"; then
-  ok "b7u the retry names the retired backup and preserves both trees"
+  ok "b7u the retry preserves both trees and emits no backup note"
 else
-  bad "b7u the retry omitted the note or changed a tree" "$W/out"
+  bad "b7u the retry emitted a backup note or changed a tree" "$W/out"
 fi
 if [ -d "${retired[0]}" ]; then rm -r "${retired[0]}"; fi
 

@@ -54,11 +54,12 @@ copy usage, converts generated root-relative references to document-relative pat
 redirect pages and static files. It publishes the complete tree to `dist/` under a lock. The output
 includes `assets/`, `_astro/`, `fonts/`, `favicon.svg`, `robots.txt` and `.nojekyll`.
 
-An interrupted backup removal never blocks the next build. A stopped removal can leave a hidden
-`.cc-site-retired-<id>.cc-site-previous` directory next to the output. The build names the directory
-so you can delete it yourself. If the build cannot verify that it owns the backup at the canonical
-path, it stops and names that path. If you no longer need that backup, delete it by hand and rerun
-the build. After a power cut, rebuild the output and rerun any vendor update that was in progress.
+If the build stops while removing the old backup, it leaves a `.cc-site-retired-<id>.cc-site-previous`
+directory next to the output. Later builds leave that directory in place and can proceed. Delete it
+yourself when no build is running. If the build cannot verify that it owns the backup at the
+canonical path, it stops and names that path. If you no longer need that backup, delete it by hand
+and rerun the build. After a power cut, rebuild the output and rerun any vendor update that was in
+progress.
 
 The build rewrites literal imports such as `import("/x.js")` to relative paths. For computed imports,
 it keeps the earlier rule rejecting argument text that starts with a quote followed by `/`. It also
@@ -97,7 +98,9 @@ it from the Pages configuration.
 
 Use a full commit SHA from the local Studio checkout. The update replaces or removes installed kit
 files only if the previous manifest lists them. It can adopt an unlisted file whose bytes already
-match. It stops and names a file that blocks an update. The vendor check names unlisted files.
+match. It stops and names a file that blocks an update. The update also stops and names a kit
+directory that exists only under a different spelling, as on a case-insensitive filesystem. The
+vendor check names unlisted files.
 
 ```sh
 node kit/vendor.mjs update --studio "$STUDIO_REPO" --commit "$STUDIO_COMMIT"

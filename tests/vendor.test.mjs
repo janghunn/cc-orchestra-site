@@ -402,3 +402,14 @@ test('an obsolete path with a spelling alias in its parent is preserved', (t) =>
   assert.equal(Object.hasOwn(JSON.parse(fs.readFileSync(f.manifest)).files, removed), false);
   assert.deepEqual(fs.readFileSync(f.entry(kept)), Buffer.from('new\n'));
 });
+
+test('an absent incoming file is refused when its parent has a different spelling', (t) => {
+  const f = fixture(t);
+  write(f.entry('dist/keep.txt'), 'keep\n');
+  const before = snapshot(f);
+  const output = f.run(['update', '--commit', f.old], 1, aliasListing(f, 'dist', 'Dist'));
+  assert.match(output, /^vendor: FAIL: kit path has a different spelling on disk: dist$/m);
+  const after = snapshot(f);
+  assert.deepEqual(after, before);
+  assert.deepEqual(temps(after), []);
+});

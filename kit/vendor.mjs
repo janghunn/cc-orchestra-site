@@ -178,6 +178,15 @@ function update(studio, commit) {
       if (current.equals(bytes)) continue;
       if (!Object.hasOwn(previous, file)) throw new Error(`unowned file would be overwritten: ${file}`);
       if (digest(current) !== previous[file]) throw new Error(`locally edited file: ${file}`);
+    } else {
+      let directory = KIT;
+      for (const part of file.split('/').slice(0, -1)) {
+        const exact = listings.get(directory)?.has(part);
+        directory = path.join(directory, part);
+        if (exact) continue;
+        if (!stat(directory)) break;
+        throw new Error(`kit path has a different spelling on disk: ${path.relative(KIT, directory)}`);
+      }
     }
     changes.push([file, bytes]);
   }

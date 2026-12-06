@@ -1085,15 +1085,7 @@ async function main() {
       opts.out = path.join(realish(path.dirname(opts.out)), path.basename(opts.out));
       checkDestination(opts.out);
       fs.mkdirSync(path.dirname(opts.out), { recursive: true });
-      withLock(opts.out, 'exclusive', () => {
-        restorePrevious(opts.out);
-        const parent = path.dirname(opts.out);
-        const retired = /^\.cc-site-retired-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.cc-site-previous$/;
-        for (const entry of fs.readdirSync(parent)) {
-          if (!retired.test(entry)) continue;
-          console.log(`build: note: ${path.join(parent, entry)} is left over from an interrupted cleanup; delete it yourself`);
-        }
-      });
+      withLock(opts.out, 'exclusive', () => restorePrevious(opts.out));
     }
     stage = fs.mkdtempSync(path.join('/tmp', 'cc-site-'));
     const expected = path.join(stage, 'compare');
