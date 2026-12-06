@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync, spawnSync } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -10,6 +10,7 @@ const STUDIO = 'web-style-studio';
 const SHA = /^[a-f0-9]{40}$/;
 const DIGEST = /^[a-f0-9]{64}$/;
 const MANIFEST = 'VENDOR.json';
+const TEMP = /^\.vendor-[0-9a-f]{64}\.tmp$/;
 
 export const koreanSourceFiles = ['SCDream4.otf', 'SCDream6.otf', 'LICENSE-S-Core-Dream.txt'];
 const koreanSourcePaths = koreanSourceFiles.map((name) => 'assets/fonts/' + name);
@@ -103,29 +104,89 @@ function readManifest(optional) {
   return manifest;
 }
 
+function tempPath(file, bytes) {
+  const hash = createHash('sha256').update(file).update('\0').update(bytes).digest('hex');
+  return path.join(KIT, path.dirname(file), `.vendor-${hash}.tmp`);
+}
+
 function replace(file, bytes) {
   const target = path.join(KIT, file);
-  const parent = path.dirname(target);
-  fs.mkdirSync(parent, { recursive: true });
-  const temp = path.join(parent, `.${path.basename(file)}.${randomUUID()}.tmp`);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const temp = tempPath(file, bytes);
+  let created = false;
   try {
-    fs.writeFileSync(temp, bytes, { flag: 'wx' });
+    const fd = fs.openSync(temp, 'wx');
+    created = true;
+    try {
+      fs.writeFileSync(fd, bytes);
+    } finally {
+      fs.closeSync(fd);
+    }
     fs.renameSync(temp, target);
+    created = false;
   } finally {
-    fs.rmSync(temp, { force: true });
+    if (created) fs.rmSync(temp, { force: true });
   }
 }
 
 function update(studio, commit) {
   const previous = readManifest(true).files;
   const incoming = studioFiles(studio, commit);
+  const files = Object.fromEntries([...incoming].map(([file, bytes]) => [file, digest(bytes)]));
+  const manifest = Buffer.from(JSON.stringify({ studio: STUDIO, commit, files }, null, 2) + '\n');
+  const writes = new Map([...incoming, [MANIFEST, manifest]].map(([file, bytes]) => [tempPath(file, bytes), bytes]));
+  const leftovers = [];
+  const listings = new Map();
+  const directories = [KIT];
+  while (directories.length) {
+    const directory = directories.pop();
+    const names = new Set();
+    listings.set(directory, names);
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      names.add(entry.name);
+      const candidate = path.join(directory, entry.name);
+      if (entry.isDirectory()) directories.push(candidate);
+      if (!TEMP.test(entry.name)) continue;
+      const file = path.relative(KIT, candidate);
+      if (incoming.has(file) || Object.hasOwn(previous, file)) continue;
+      if (!entry.isFile() && !writes.has(candidate)) continue;
+      const bytes = writes.get(candidate);
+      const info = stat(candidate);
+      if (bytes && info?.isFile() && info.size <= bytes.length &&
+          fs.readFileSync(candidate).equals(bytes.subarray(0, info.size))) {
+        leftovers.push(candidate);
+      } else {
+        throw new Error(`file named like a vendor temporary file blocks the update: ${file}; if an update was interrupted, rerun it at its own commit, otherwise move the file out of kit/`);
+      }
+    }
+  }
+
+  function hasExactPath(file) {
+    let directory = KIT;
+    for (const part of file.split('/')) {
+      if (!listings.get(directory)?.has(part)) return false;
+      directory = path.join(directory, part);
+    }
+    return true;
+  }
+
   const changes = [];
   for (const [file, bytes] of incoming) {
     const current = workspaceFile(file);
     if (current !== undefined) {
+      if (!hasExactPath(file)) throw new Error(`unowned file would be overwritten: ${file}`);
       if (current.equals(bytes)) continue;
       if (!Object.hasOwn(previous, file)) throw new Error(`unowned file would be overwritten: ${file}`);
       if (digest(current) !== previous[file]) throw new Error(`locally edited file: ${file}`);
+    } else {
+      let directory = KIT;
+      for (const part of file.split('/').slice(0, -1)) {
+        const exact = listings.get(directory)?.has(part);
+        directory = path.join(directory, part);
+        if (exact) continue;
+        if (!stat(directory)) break;
+        throw new Error(`kit path has a different spelling on disk: ${path.relative(KIT, directory)}`);
+      }
     }
     changes.push([file, bytes]);
   }
@@ -133,15 +194,15 @@ function update(studio, commit) {
   for (const [file, hash] of Object.entries(previous)) {
     if (incoming.has(file)) continue;
     const current = workspaceFile(file);
-    if (current === undefined) continue;
+    if (current === undefined || !hasExactPath(file)) continue;
     if (digest(current) !== hash) throw new Error(`locally edited file: ${file}`);
     obsolete.push(file);
   }
 
+  for (const file of leftovers) fs.unlinkSync(file);
   for (const [file, bytes] of changes) replace(file, bytes);
   for (const file of obsolete) fs.unlinkSync(path.join(KIT, file));
-  const files = Object.fromEntries([...incoming].map(([file, bytes]) => [file, digest(bytes)]));
-  replace(MANIFEST, JSON.stringify({ studio: STUDIO, commit, files }, null, 2) + '\n');
+  replace(MANIFEST, manifest);
   console.log(`vendor update: PASS (${incoming.size} files, studio ${commit})`);
 }
 

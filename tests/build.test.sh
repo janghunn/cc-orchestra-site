@@ -427,6 +427,91 @@ for phase in aside install; do
   fi
 done
 
+cat > "$W/cleanup.mjs" <<'JS_CLEANUP'
+import fs from 'node:fs';
+import path from 'node:path';
+
+const { rmSync, renameSync } = fs;
+const previous = process.env.TEST_PREVIOUS;
+const phase = process.env.TEST_FAILURE;
+const retired = /^\.cc-site-retired-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.cc-site-previous$/;
+
+fs.renameSync = (from, to) => {
+  if (phase === 'rename' && from === previous && retired.test(path.basename(to))) {
+    throw Error('forced cleanup failure');
+  }
+  return renameSync(from, to);
+};
+fs.rmSync = (file, options) => {
+  if (phase === 'remove' && retired.test(path.basename(file))) {
+    throw Error('forced cleanup failure');
+  }
+  return rmSync(file, options);
+};
+JS_CLEANUP
+
+interrupt_cleanup() {
+  local phase="$1" name="$2"
+  TEST_PREVIOUS="$previous" TEST_FAILURE="$phase" NODE_OPTIONS="--import=$W/cleanup.mjs" \
+    run 1 "$name" "forced cleanup failure" --out "$out"
+}
+
+cp -R "$W/before" "$W/full-backup"
+backup_owner "$out" > "$W/full-backup/.cc-site-previous-owner"
+cp -R "$W/full-backup" "$previous"
+interrupt_cleanup rename "b7n the retire rename fails"
+if diff -qr "$W/full-backup" "$previous" && ! compgen -G "$W/.cc-site-retired-*" >/dev/null; then
+  ok "b7o the failed rename preserves the full backup and removes the reservation"
+else
+  bad "b7o the backup changed or the reservation remained"
+fi
+run 0 "b7p a retry retires the full backup" "build: OK" --out "$out"
+if [ ! -e "$previous" ] && ! compgen -G "$W/.cc-site-retired-*" >/dev/null && diff -qr "$W/before" "$out"; then
+  ok "b7q the retry leaves only the byte-identical output"
+else
+  bad "b7q the retry changed the output or left a backup"
+fi
+
+cp -R "$W/full-backup" "$previous"
+interrupt_cleanup remove "b7r removing the retired backup fails"
+retired=( "$W"/.cc-site-retired-* )
+if [ ! -e "$previous" ] && [ "${#retired[@]}" -eq 1 ] && [ -d "${retired[0]}" ] &&
+   diff -qr "$W/full-backup" "${retired[0]}"; then
+  ok "b7s the failed removal leaves one full backup at the retired path"
+  rm "${retired[0]}/.cc-site-previous-owner"
+  cp -a "${retired[0]}" "$W/retired-before"
+else
+  bad "b7s expected one full backup at the retired path"
+fi
+run 0 "b7t the next build succeeds with a partly removed retired backup" "build: OK" --out "$out"
+if ! grep -q '^build: note:' "$W/out" &&
+   [ ! -e "$previous" ] && diff -qr "$W/retired-before" "${retired[0]}" && diff -qr "$W/before" "$out"; then
+  ok "b7u the retry preserves both trees and emits no backup note"
+else
+  bad "b7u the retry emitted a backup note or changed a tree" "$W/out"
+fi
+if [ -d "${retired[0]}" ]; then rm -r "${retired[0]}"; fi
+
+cp -R "$W/full-backup" "$previous"
+rm "$previous/.cc-site-previous-owner" "$previous/index.html"
+cp -a "$previous" "$W/refused-backup"
+run 1 "b7v an interrupted legacy cleanup is refused" "is not an owned backup for this output" --out "$out"
+if grep -qF -- "delete $previous yourself" "$W/out" &&
+   diff -qr "$W/refused-backup" "$previous" && diff -qr "$W/before" "$out"; then
+  ok "b7w refusal gives a manual step and preserves both trees"
+else
+  bad "b7w refusal changed a tree or omitted the manual step" "$W/out"
+fi
+rm -r "$previous"
+
+mkdir "$previous"
+run 1 "b7x an empty backup directory is refused" "is not an owned backup for this output" --out "$out"
+if [ -d "$previous" ] && [ -z "$(ls -A "$previous")" ] && diff -qr "$W/before" "$out"; then
+  ok "b7y refusal preserves the empty directory and the output"
+else
+  bad "b7y refusal changed the empty directory or the output"
+fi
+
 fresh
 json content/en.json 'j.unused = "x"'; json content/ko.json 'j.unused = "x"'
 run 1 "b8 unused copy key" "copy keys the template never uses: unused" --out "$W/dist$n"
