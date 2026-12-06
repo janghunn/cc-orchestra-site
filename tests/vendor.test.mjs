@@ -357,3 +357,48 @@ test('unrelated temp-shaped directories and links do not block an update', (t) =
   assert.equal(fs.readlinkSync(link), path.dirname(outside));
   assert.deepEqual(fs.readFileSync(f.entry(kept)), Buffer.from('new\n'));
 });
+
+function aliasListing(f, target, spelling) {
+  const hook = path.join(f.repo, 'alias-listing.mjs');
+  write(hook, `
+import fs from 'node:fs';
+import path from 'node:path';
+
+const directory = ${JSON.stringify(path.dirname(f.entry(target)))};
+const name = ${JSON.stringify(path.basename(target))};
+const spelling = ${JSON.stringify(spelling)};
+const alias = path.join(directory, spelling);
+const original = path.join(directory, name);
+const { readdirSync } = fs;
+fs.readdirSync = (dir, options) => {
+  const entries = readdirSync(dir === alias ? original : dir, options);
+  if (dir !== directory) return entries;
+  return entries.map((entry) => {
+    if (typeof entry === 'string') return entry === name ? spelling : entry;
+    if (entry.name === name) entry.name = spelling;
+    return entry;
+  });
+};
+`);
+  return ['--import', pathToFileURL(hook).href];
+}
+
+test('an incoming spelling alias is refused even when its bytes match', (t) => {
+  const f = fixture(t);
+  write(f.entry(kept), 'old\n');
+  const before = snapshot(f);
+  const output = f.run(['update', '--commit', f.old], 1, aliasListing(f, kept, 'card.astro'));
+  assert.ok(output.includes(`unowned file would be overwritten: ${kept}`));
+  assert.deepEqual(snapshot(f), before);
+});
+
+test('an obsolete path with a spelling alias in its parent is preserved', (t) => {
+  const f = fixture(t);
+  f.update(f.old);
+  f.oldSelection();
+  const before = fs.readFileSync(f.entry(removed));
+  f.run(['update', '--commit', f.next], 0, aliasListing(f, path.dirname(removed), 'Content'));
+  assert.deepEqual(fs.readFileSync(f.entry(removed)), before);
+  assert.equal(Object.hasOwn(JSON.parse(fs.readFileSync(f.manifest)).files, removed), false);
+  assert.deepEqual(fs.readFileSync(f.entry(kept)), Buffer.from('new\n'));
+});

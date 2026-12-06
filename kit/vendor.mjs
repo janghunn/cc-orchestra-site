@@ -136,10 +136,14 @@ function update(studio, commit) {
   const manifest = Buffer.from(JSON.stringify({ studio: STUDIO, commit, files }, null, 2) + '\n');
   const writes = new Map([...incoming, [MANIFEST, manifest]].map(([file, bytes]) => [tempPath(file, bytes), bytes]));
   const leftovers = [];
+  const listings = new Map();
   const directories = [KIT];
   while (directories.length) {
     const directory = directories.pop();
+    const names = new Set();
+    listings.set(directory, names);
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      names.add(entry.name);
       const candidate = path.join(directory, entry.name);
       if (entry.isDirectory()) directories.push(candidate);
       if (!TEMP.test(entry.name)) continue;
@@ -157,10 +161,20 @@ function update(studio, commit) {
     }
   }
 
+  function hasExactPath(file) {
+    let directory = KIT;
+    for (const part of file.split('/')) {
+      if (!listings.get(directory)?.has(part)) return false;
+      directory = path.join(directory, part);
+    }
+    return true;
+  }
+
   const changes = [];
   for (const [file, bytes] of incoming) {
     const current = workspaceFile(file);
     if (current !== undefined) {
+      if (!hasExactPath(file)) throw new Error(`unowned file would be overwritten: ${file}`);
       if (current.equals(bytes)) continue;
       if (!Object.hasOwn(previous, file)) throw new Error(`unowned file would be overwritten: ${file}`);
       if (digest(current) !== previous[file]) throw new Error(`locally edited file: ${file}`);
@@ -171,7 +185,7 @@ function update(studio, commit) {
   for (const [file, hash] of Object.entries(previous)) {
     if (incoming.has(file)) continue;
     const current = workspaceFile(file);
-    if (current === undefined) continue;
+    if (current === undefined || !hasExactPath(file)) continue;
     if (digest(current) !== hash) throw new Error(`locally edited file: ${file}`);
     obsolete.push(file);
   }
