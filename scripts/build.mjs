@@ -8,7 +8,7 @@ import zlib from 'node:zlib';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { decodeHTMLAttribute, decodeHTMLStrict } from 'entities';
 import { init as initModuleLexer, parse as parseModules } from 'es-module-lexer';
 import { parseAst, transformWithEsbuild } from 'vite';
@@ -989,6 +989,18 @@ const exists = (file) => !!fs.lstatSync(file, { throwIfNoEntry: false });
 // Binding to the canonical path keeps the record useful without storing a local absolute path.
 const ownerText = (out) => createHash('sha256').update(out).digest('hex') + '\n';
 
+function retireBackup(previous) {
+  const reserved = path.join(path.dirname(previous), `.cc-site-retired-${randomUUID()}.cc-site-previous`);
+  fs.mkdirSync(reserved);
+  try {
+    fs.renameSync(previous, reserved);
+  } catch (error) {
+    fs.rmdirSync(reserved);
+    throw error;
+  }
+  fs.rmSync(reserved, { recursive: true });
+}
+
 function restorePrevious(out) {
   const hasBuild = checkOut(out);
   const previous = previousPath(out);
@@ -998,11 +1010,11 @@ function restorePrevious(out) {
   if (previousStat && (!previousStat.isDirectory() ||
     fileText(path.join(previous, MARKER)) !== MARKER_TEXT ||
     fileText(path.join(previous, PREVIOUS_OWNER)) !== ownerText(out))) {
-    fail(`refusing --out ${out}: ${previous} is not an owned backup for this output (nothing was deleted)`);
+    fail(`refusing --out ${out}: ${previous} is not an owned backup for this output (nothing was deleted). If you no longer need it, delete ${previous} yourself and run the build again`);
   }
   if (hasOwner && fileText(owner) !== ownerText(out)) fail(`refusing --out ${out}: invalid backup owner record`);
   if (previousStat) {
-    if (hasBuild) fs.rmSync(previous, { recursive: true });
+    if (hasBuild) retireBackup(previous);
     else {
       fs.renameSync(previous, out);
       fs.unlinkSync(owner);
@@ -1073,7 +1085,15 @@ async function main() {
       opts.out = path.join(realish(path.dirname(opts.out)), path.basename(opts.out));
       checkDestination(opts.out);
       fs.mkdirSync(path.dirname(opts.out), { recursive: true });
-      withLock(opts.out, 'exclusive', () => restorePrevious(opts.out));
+      withLock(opts.out, 'exclusive', () => {
+        restorePrevious(opts.out);
+        const parent = path.dirname(opts.out);
+        const retired = /^\.cc-site-retired-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.cc-site-previous$/;
+        for (const entry of fs.readdirSync(parent)) {
+          if (!retired.test(entry)) continue;
+          console.log(`build: note: ${path.join(parent, entry)} is left over from an interrupted cleanup; delete it yourself`);
+        }
+      });
     }
     stage = fs.mkdtempSync(path.join('/tmp', 'cc-site-'));
     const expected = path.join(stage, 'compare');
