@@ -314,7 +314,7 @@ for (const [target, mode] of [[kept, 'partial'], ['VENDOR.json', 'rename']]) {
     const leftovers = temps(before);
     assert.equal(leftovers.length, 1);
     const [[temp]] = leftovers;
-    assert.ok(f.refused(f.next).includes(`leftover temporary file from an interrupted update: ${temp};`));
+    assert.ok(f.refused(f.next).includes(`file named like a vendor temporary file blocks the update: ${temp};`));
     assert.deepEqual(snapshot(f), before);
 
     f.update(f.old);
@@ -333,7 +333,7 @@ test('a foreign temp-shaped file blocks an update and a legacy temp stays unlist
   write(f.entry(foreign), '');
   write(f.entry(legacy), legacyBytes);
   const before = snapshot(f);
-  assert.ok(f.refused(f.next).includes(`leftover temporary file from an interrupted update: ${foreign};`));
+  assert.ok(f.refused(f.next).includes(`file named like a vendor temporary file blocks the update: ${foreign};`));
   assert.deepEqual(snapshot(f), before);
   fs.unlinkSync(f.entry(foreign));
   f.update(f.next);

@@ -54,12 +54,13 @@ copy usage, converts generated root-relative references to document-relative pat
 redirect pages and static files. It publishes the complete tree to `dist/` under a lock. The output
 includes `assets/`, `_astro/`, `fonts/`, `favicon.svg`, `robots.txt` and `.nojekyll`.
 
-If the build stops while removing the old backup, it leaves a `.cc-site-retired-<id>.cc-site-previous`
-directory next to the output. Later builds leave that directory in place and can proceed. Delete it
-yourself when no build is running. If the build cannot verify that it owns the backup at the
-canonical path, it stops and names that path. If you no longer need that backup, delete it by hand
-and rerun the build. After a power cut, rebuild the output and rerun any vendor update that was in
-progress.
+If the build stops while removing the old backup, it can leave a
+`.cc-site-retired-<id>.cc-site-previous` directory next to the output. Later builds are not blocked
+by it and never delete it. The name alone does not show that the build made it, since another
+output or a directory you made can carry the same name, so check its contents before you decide
+what to do with it. If the build cannot verify that it owns the backup at the canonical path, it
+stops and names that path. If you no longer need that backup, delete it by hand and rerun the build.
+After a power cut, rebuild the output and rerun any vendor update that was in progress.
 
 The build rewrites literal imports such as `import("/x.js")` to relative paths. For computed imports,
 it keeps the earlier rule rejecting argument text that starts with a quote followed by `/`. It also
@@ -108,10 +109,11 @@ node kit/vendor.mjs check --studio "$STUDIO_REPO"
 ```
 
 To recover an interrupted update, rerun the same command. A retry at a different commit stops and
-names the path if it cannot verify a leftover temporary file against that commit or finds a
-conflicting file from an interrupted first update. Finish the interrupted update at its original
-commit before updating again. The vendor check names temporary files left by the earlier version
-of the tool. Delete those files by hand. Review the new manifest and run QA after updating the pin.
+names the path if it finds a file named like its temporary files that it cannot verify against
+that commit, or a conflicting file from an interrupted first update. Finish the interrupted update
+at its original commit before updating again. The vendor check names every unlisted kit file,
+including any temporary file the earlier version of the tool left, and the tool never removes
+them. Review the new manifest and run QA after updating the pin.
 
 ## Explained differences
 

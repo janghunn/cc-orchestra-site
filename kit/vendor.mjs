@@ -156,7 +156,7 @@ function update(studio, commit) {
           fs.readFileSync(candidate).equals(bytes.subarray(0, info.size))) {
         leftovers.push(candidate);
       } else {
-        throw new Error(`leftover temporary file from an interrupted update: ${file}; rerun the interrupted update at its own commit, or delete the file yourself`);
+        throw new Error(`file named like a vendor temporary file blocks the update: ${file}; if an update was interrupted, rerun it at its own commit, otherwise move the file out of kit/`);
       }
     }
   }
