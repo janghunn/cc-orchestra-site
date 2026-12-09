@@ -149,8 +149,8 @@
       },
       {
         "icon": "palette",
-        "title": "Two page kits",
-        "text": "<code>web-style-gradient</code> styles this site. <code>web-style-classic</code> came from Project A's project page. The agent asks which to use when no style is named."
+        "title": "One page kit",
+        "text": "One <code>web-style</code> skill builds every page with the web-style-studio paper kit. This site is built with that kit."
       },
       {
         "icon": "gauge",
@@ -509,9 +509,7 @@
       "W37"
     ],
     "methods.cards.8.text": [
-      "W40",
-      "W41",
-      "W42"
+      "W40"
     ],
     "methods.cards.9.text": [
       "W46",
