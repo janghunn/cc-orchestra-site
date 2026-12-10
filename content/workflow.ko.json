@@ -149,8 +149,8 @@
       },
       {
         "icon": "palette",
-        "title": "페이지 kit 두 가지",
-        "text": "<code>web-style-gradient</code>는 이 사이트에 씁니다. <code>web-style-classic</code>은 프로젝트 A의 프로젝트 페이지에서 가져왔습니다. 스타일 이름이 없으면 agent가 어느 쪽을 쓸지 묻습니다."
+        "title": "페이지 kit 하나",
+        "text": "<code>web-style</code> skill 하나가 web-style-studio paper kit으로 페이지를 만듭니다. 이 사이트도 이 kit으로 만들었습니다."
       },
       {
         "icon": "gauge",
@@ -509,9 +509,7 @@
       "W37"
     ],
     "methods.cards.8.text": [
-      "W40",
-      "W41",
-      "W42"
+      "W40"
     ],
     "methods.cards.9.text": [
       "W46",
